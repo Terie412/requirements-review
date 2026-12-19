@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 from dataclasses import dataclass
 
@@ -150,7 +151,7 @@ def nearest(q, field, guard, n, side):
 
 
 class Evidence:
-    def __init__(self, s, records):
+    def __init__(self, s, records, grids=None):
         self.s = s
         self.q = None
         self.events = []
@@ -168,7 +169,9 @@ class Evidence:
             self.graph = Reachable(s, observe)
         else:
             self.q = Logic(s)
-            need(self.q.query(True), "限定无解，请先检查规格")
+            for field, (step, offset) in (grids or {}).items():
+                self.q.solver.add(self.q.inputs[field] % step == offset)
+            need(self.q.query(True), "限定或指定采样网格无解，请核对范围")
         if records is not None:
             for r in records:
                 self.add(r.label, r.given, r.matched, r.point)
@@ -378,9 +381,9 @@ def boolean_fields(rows):
     return result
 
 
-def cover_topic(s, records, include):
+def cover_topic(s, records, include, grids=None):
     need(not s.choice_name and not s.choices, "先固定待选解释或单独检查合规候选集合")
-    evidence = Evidence(s, records)
+    evidence = Evidence(s, records, grids)
     rows = []
     for goal in objectives(s, include):
         try:
@@ -419,7 +422,43 @@ def cover_topic(s, records, include):
     )
 
 
-def coverage(file, *, observations=None, imports=False):
+def sampling_view(specs, logs, imports, grids):
+    need(logs is not None and len(specs) == 1, "--grid 需要单专题观测；规格例子不代表实测")
+    s = next(iter(specs.values()))
+    need(not s.states and not s.choices and not s.choice_name, "网格视图限确定的单步规格")
+    constraints = {}
+    for raw in grids:
+        match = re.fullmatch(r"(\w+)=([0-9]{1,18})(?:@([0-9]{1,18}))?", raw)
+        need(match, "--grid 应为 输入名=步长 或 输入名=步长@余数")
+        field, step, offset = match[1], int(match[2]), int(match[3] or 0)
+        need(
+            field in s.inputs and s.inputs[field].numeric() and field not in constraints,
+            "网格需绑定不重复的数值输入",
+        )
+        need(0 <= offset < step, "网格需满足 0 ≤ 余数 < 步长")
+        constraints[field] = (step, offset)
+    kept, excluded = [], []
+    for row in logs.get(s.name, []):
+        if all(row.given[k] % d == n for k, (d, n) in constraints.items()):
+            kept.append(row)
+        else:
+            excluded.append(row.label)
+    try:
+        topic = cover_topic(s, kept, imports, constraints)
+    except (Invalid, Unknown) as err:
+        return dict(error=str(err), grids=grids, complete=False, excluded=excluded)
+    return dict(
+        grids=grids,
+        records=len(kept),
+        excluded=excluded,
+        summary=topic["summary"],
+        topic=topic,
+        complete=not any(row["unknown"] for row in topic["summary"].values()),
+        scope="另按所给网格计算最近可测边界。网格外的记录只在原始视图保留。",
+    )
+
+
+def coverage(file, *, observations=None, imports=False, grids=()):
     specs = topics(file)
     logs, errors = (
         read_records(specs, observations, require_measured=True)
@@ -481,6 +520,17 @@ def coverage(file, *, observations=None, imports=False):
             mismatches=sum(not x["unknown"] for x in errors),
             unresolved=sum(x["unknown"] for x in errors),
         )
+    if grids:
+        view = sampling_view(specs, logs, imports, grids)
+        result["sampling"] = view
+        if not view["complete"]:
+            result["complete"] = False
+            if result["status"] != "有反例":
+                result["status"] = "检查未完成"
+        elif result["status"] == "范围内未见违反" and (
+            view["excluded"] or any(c["covered"] < c["feasible"] for c in view["summary"].values())
+        ):
+            result["status"] = "有待确认项"
     return result
 
 
@@ -564,5 +614,14 @@ def coverage_text(result):
                     + " → "
                     + textmap(m["after"])
                 )
+    if "sampling" in result:
+        view = result["sampling"]
+        if "error" in view:
+            lines.append("采样视图未完成　" + view["error"])
+        else:
+            b = view["summary"]["boundaries"]
+            lines.append(
+                f"另按采样网格 {view['grids']}　比较边界 {b['covered']} / {b['feasible']}，网格外记录 {len(view['excluded'])}。原始覆盖保留。"
+            )
     lines.append("使用 --json 查看每个目标、覆盖证据或可复核的输入。")
     return "\n".join(lines)

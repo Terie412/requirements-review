@@ -1,4 +1,4 @@
 interface:
   display_name: "需求评审"
-  short_description: "核对需求原意，试改规则找验收缺口，检查边界、跨专题影响和旧承诺"
-  default_prompt: "用 $requirements-review 评审这条需求，找出误读、规则冲突和改错也不会报警的场景，说明影响与待裁决事项。"
+  short_description: "核对需求原意、规则和边界，评估技术可行性、多端支持与变更影响"
+  default_prompt: "用 $requirements-review 评审这条需求，核对原意，检查冲突、技术可行性和验收缺口。结合目标设备说明受阻条件、证据与可选改法。"

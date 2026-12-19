@@ -14,6 +14,10 @@
 | 并列时无人可选还是允许任选 | 候选集合约束 | [可任选](../assets/examples/select_any.req) |
 | 看似异常的状态能否到达，承诺是否会被无限拖延 | 模型检查和有界求解 | [能量预留](../assets/examples/double_spend.req)、[无限重试](../assets/examples/loop.req) |
 | 有没有简单操作序列能触发问题 | 边界抽样、性质测试 | [掉线重连](../assets/examples/chest_lost.req) |
+| 不指定算法，承诺本身有没有解 | 把待求结果当自由变量，找满足例或冲突组 | [三人均分](../assets/feasibility/split.req) |
+| 作决定时能区分吗，执行与观察赶得上吗 | 同观测配对、候选交集、离散时钟和消息顺序 | [技术可行性](feasibility.md) |
+| 长期是否总能选出合规动作 | 完全信息有限安全策略，逐轮剔除必败状态 | [连续请求](../assets/feasibility/charge.req) |
+| 目标机器各自能用哪条路径，固定方案能否兼顾所有负载 | 联合约束、策略分组、带环境信息的性能与几何对照 | [多终端与预算](targets.md) |
 | 新提案改变谁，玩家会观察到什么 | 引用追踪和规格差异分析 | [穿盾提案](../assets/examples/pierce.req) |
 | 哪些条件写错了仍能自洽 | 逐条试改、旧承诺回归与引用方复核 | [寄存柜](review-quality.md) |
 | 验收和观测还缺哪些输入 | 对每个未覆盖目标求可行输入，另找可达路径 | [三条观测](../assets/examples/delivery_observations.json) |

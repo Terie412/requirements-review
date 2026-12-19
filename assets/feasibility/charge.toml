@@ -1,0 +1,9 @@
+topic = "charge"
+basis = "hypothesis"
+
+[strategy]
+actor = "储能控制器"
+controls = ["补充"]
+safe = "本次合规"
+full_information = true
+source = "能看到本轮请求、连续次数及当前储能，不知道下一轮请求。"

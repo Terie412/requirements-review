@@ -1,0 +1,64 @@
+topic = "window"
+basis = "hypothesis"
+
+[decision.recover]
+actor = "权威结算"
+commit = "受击时决定解除控制的时间"
+output = "恢复时刻"
+visible = ["重复命中"]
+source = "已知命中类型。"
+[decision.recover.clock]
+execution = "per_path"
+late = 0
+
+[project]
+build = "server-17"
+source = "演示环境，只实现两条快照路径。"
+[platform.os]
+revision = "os-1"
+source = "演示平台。"
+[device.server]
+revision = "server-v1"
+source = "固定服务器。"
+
+[fleet]
+required = ["match"]
+preserve = ["W1"]
+source = "此项评审只查控制时刻与历史存储，不含渲染。"
+[target.match]
+device = "server"
+platform = "os"
+condition = "ten-actors"
+source = "同一局内使用同一配置。"
+allow = ["slow", "fast"]
+limits = {history_bytes = 196608}
+
+[history]
+actors = 10
+duration = 3000000
+unit = "微秒"
+source = "每个权威步记录全部对象，保留当前和三秒前的记录。"
+
+[clock.slow]
+unit = "微秒"
+step = 25000
+phase = 0
+source = "命中对齐 40 Hz 步。"
+[clock.fast]
+unit = "微秒"
+step = 12500
+phase = 0
+source = "命中对齐 80 Hz 步。"
+
+[path.slow]
+clock = "slow"
+needs = []
+preserves = ["W1"]
+record_bytes = 128
+source = "按 40 Hz 尝试兑现原承诺。"
+[path.fast]
+clock = "fast"
+needs = []
+preserves = ["W1"]
+record_bytes = 128
+source = "按 80 Hz 尝试兑现原承诺。"

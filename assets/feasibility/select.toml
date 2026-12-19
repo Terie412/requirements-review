@@ -1,0 +1,9 @@
+topic = "select_any"
+basis = "hypothesis"
+
+[decision.ally]
+actor = "受益人选择者"
+commit = "发放之前"
+output = "受益人"
+visible = ["甲生命"]
+source = "对照试验，选择者只看到甲的生命，不能请求补充资料。"

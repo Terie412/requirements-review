@@ -48,6 +48,7 @@ def arguments(argv=None):
         "audit": "核对数值声明、适用范围、原话和条款的双向复核记录",
         "mutate": "在内存试改规则，并检查引用方和未受保护的变化",
         "coverage": "检查字段、判断、条件、边界与状态迁移的覆盖",
+        "feasible": "结合决策时机、时钟、终端能力和资源证据检查需求可实现性",
         "change": "替换共享规格后，对引用入口逐一检查、对比并回归",
         "finite": "穷举单步小题",
         "pack": "导出供独立 AI 复核的文本",
@@ -66,7 +67,20 @@ def arguments(argv=None):
             p.add_argument(
                 "records", type=Path, help="UTF-8 JSON 数组，每项含 given，可含 topic、measured"
             )
+        if name == "feasible":
+            p.add_argument(
+                "--profile", type=Path, required=True, help="本专题的技术可行性绑定 TOML"
+            )
+            p.add_argument(
+                "--catalog", type=Path, action="append", default=[], help="共享能力 TOML，可重复"
+            )
         if name == "coverage":
+            p.add_argument(
+                "--grid",
+                action="append",
+                default=[],
+                help="额外统计采样网格，字段=步长或字段=步长@余数，可重复",
+            )
             p.add_argument("--observations", type=Path, help="JSON 观测数组。省略时只统计规格例子")
         if name == "audit":
             p.add_argument("--source", type=Path, help="核对的 UTF-8 原文")
@@ -92,9 +106,28 @@ def arguments(argv=None):
                 "--source", type=Path, help="原始自然语言需求的 UTF-8 文本，仅供审阅者阅读"
             )
             p.add_argument("--out", type=Path, help="新 .txt 文件，已有文件不会覆盖")
-        if name in ("check", "impact", "regress", "diff", "change", "mutate", "audit", "coverage"):
+        if name in (
+            "check",
+            "impact",
+            "regress",
+            "diff",
+            "change",
+            "mutate",
+            "audit",
+            "coverage",
+            "feasible",
+        ):
             p.add_argument("--json", action="store_true")
-        if name in ("check", "impact", "regress", "change", "mutate", "audit", "coverage"):
+        if name in (
+            "check",
+            "impact",
+            "regress",
+            "change",
+            "mutate",
+            "audit",
+            "coverage",
+            "feasible",
+        ):
             p.add_argument(
                 "--strict", action="store_true", help="有反例、未决、未完成或无已声明关联时返回 2"
             )
@@ -216,10 +249,15 @@ def analyze(s, a):
                 imports=a.imports,
             )
             show = mutation_text
+        elif a.mode == "feasible":
+            from reqreview.feasibility import feasibility, feasibility_text
+
+            data = feasibility(s, a.profile, a.catalog)
+            show = feasibility_text
         elif a.mode == "coverage":
             from reqreview.coverage import coverage, coverage_text
 
-            data = coverage(a.file, observations=a.observations, imports=a.imports)
+            data = coverage(a.file, observations=a.observations, imports=a.imports, grids=a.grid)
             show = coverage_text
         elif a.mode == "audit":
             from reqreview.audit import audit, audit_text

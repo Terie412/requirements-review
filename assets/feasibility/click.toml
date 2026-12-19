@@ -1,0 +1,24 @@
+topic = "click"
+basis = "hypothesis"
+
+[decision.first]
+actor = "输入裁决器"
+commit = "第一次按下当刻，第一招结算不可撤销"
+output = "首次立即结算"
+visible = []
+source = "两段历史到第一下为止完全一致，玩家之后仍可以自由选择。"
+
+[clock.tick]
+unit = "毫秒"
+step = 25
+phase = 0
+source = "假定第一次按下就在处理步上。"
+
+[signal.double]
+unit = "毫秒"
+clock = "tick"
+delivery = "bounded"
+latest = 300
+deadline = 0
+receive_first = false
+source = "C0 的第二次输入是唯一信号，最后一刻仍可到达。同刻先裁决再收输入。"

@@ -28,6 +28,7 @@ python scripts/review.py check welcome
 | `ask FILE 字段=值 ...` | 一组具体输入的结果和命中条款。要给全输入、当前状态、待选口径或候选值。它本身不证明这组状态可达 |
 | `audit FILE` | 复查编写质量、核对原话与条款的双向记录 |
 | `mutate FILE` | 在内存中逐处试改，区分能报警、有差异未报警、等价、不确定等情况 |
+| `feasible FILE --profile BINDING [--catalog TABLE]` | 对照独立的 TOML 检查决定时的信息、时钟、连续应对、必选设备和联合预算 |
 | `coverage FILE` | 统计例子或实际观测覆盖了什么，并给出未覆盖的可行输入 |
 | `batch FILE RECORDS` | 单次进程内计算一批输入，按原顺序输出 JSON |
 | `change V1 V2` | 替换完整模块，自动检查有显式依赖的入口，分别给出差异和回归 |
@@ -56,7 +57,19 @@ python scripts/review.py regress fees fees_v2 --strict
 - `check --fast` 跳过定向边界抽样和性质生成，保留精确检查。`--depth` 默认 6，可取 0 至 100，仅影响有界求解。`--samples` 默认 80，可取 1 至 10000，控制每种抽样的预算。`--seed` 默认为 27。缩减、过滤、重复探测可能改变实际运行次数。
 - `impact` 未给 `--index` 时，内置短名使用示例清单，实际文件使用其所在目录的 current.list。清单中的规格从清单所在目录读取。若两处有同名模块，正文须一致。外部项目绝不默认借用示例清单。
 - `diff` 与 `regress` 要求同名同域的输入与状态、相同初态。候选集合需分开核对。回归若遇到旧承诺所依赖字段消失、数据类型变化或编号被挪用，先处理映射。回归检查使用各版本自身的限定，范围改变会单列，不能凭剩余输入都通过就认为等价。
-- `check`、`impact`、`diff`、`regress`、`change`、`mutate`、`coverage` 和 `audit` 支持 `--json`。检查完整性时关注 `status`、`issues`、`questions`、`assumptions`、`readings`、`temporal`、`effects`。有状态时 `smt.issues` 可能包含从起点走不到的状态，先查看 `temporal.failures` 和有界路径。
+- `check`、`impact`、`diff`、`regress`、`change`、`mutate`、`coverage`、`feasible` 和 `audit` 支持 `--json`。检查完整性时关注 `status`、`issues`、`questions`、`assumptions`、`readings`、`temporal`、`effects`。有状态时 `smt.issues` 可能包含从起点走不到的状态，先查看 `temporal.failures` 和有界路径。
+
+## 技术可行性与采样边界
+
+```bash
+python scripts/review.py feasible assets/feasibility/click.req --profile assets/feasibility/click.toml --json
+python scripts/review.py feasible assets/feasibility/window.req --profile assets/feasibility/window.toml --catalog assets/feasibility/devices.toml
+python scripts/review.py coverage assets/feasibility/window.req --observations assets/feasibility/timing.json --grid 已过=25000 --json
+```
+
+- `feasible` 接受一个专题或完整审查包。必填的 `--profile` 对应本专题，可重复加 `--catalog` 引入项目表。路径均相对当前工作目录或使用绝对路径。只读指定文件。见[决策、策略与时间](feasibility.md)和[设备与证据格式](targets.md)。
+- JSON 中 `spec` 是原规格的快速基线，`checks` 是额外检查，`materials` 记录输入文件及摘要。`result` 的 `pass / blocked / unknown` 指在给定条件下是否可行。`status` 用于退出策略，未确认假设下的正例仍待确认。查看 `checks[].targets[].paths[].checks` 才能分辨设备不支持、缺实测和样本超预算。
+- `coverage` 加 `--grid 字段=步长` 或 `--grid 字段=步长@余数`，使用该字段原有单位。多个参数取交集。仅用于单个无状态、无待选和无候选集合的专题，须提供观测。原始 `summary` 和 `differences` 保留，另看 `sampling.summary`、`sampling.topic.goals` 与 `sampling.excluded`。用样本编号追踪网格外记录，不得拿新分母覆盖原始结果。
 
 ## 复核、试改和覆盖参数
 
@@ -104,7 +117,7 @@ python scripts/review.py batch delivery assets/examples/delivery_observations.js
 | --- | --- |
 | 0 | 命令运行完成。默认模式可能含反例。diff 报告变化也会正常退出 |
 | 1 | 解析、文件、依赖、结构映射或求解失败，不得声称检查通过 |
-| 2 | check、impact、regress、change、mutate、coverage、audit 使用 `--strict` 后有反例、待确认、未完成或没有已声明的关联。finite 超预算也会返回 2。命令参数填写错误时先看提示 |
+| 2 | check、impact、regress、change、mutate、coverage、feasible、audit 使用 `--strict` 后有反例、待确认、未完成或没有已声明的关联。finite 超预算也会返回 2。命令参数填写错误时先看提示 |
 
 `--strict` 是机器检查的退出策略。变异测试有未覆盖变化、只跑了部分计划、缺清单或有未决基准时不会返回严格通过。覆盖检查报告的是样本范围，不替代规则检查。批量命令的 `differences` 需要调用者自行读取。它不能批准需求、保证原意无误或验证游戏实现。带假设、待定、待选的专题可能依然适合讨论。给人看报告时标明具体原因。
 

@@ -1,0 +1,58 @@
+# 虚构项目。方案、硬件和测量仅用于演示。
+topic = "window"
+basis = "hypothesis"
+
+[decision.recover]
+actor = "权威结算"
+commit = "受击时决定解除控制的时间"
+output = "恢复时刻"
+visible = ["重复命中"]
+source = "假定命中类型已确定，持续时长不依赖之后的查询时间。"
+[decision.recover.clock]
+execution = "per_path"
+late = 0
+observer = "display"
+observe_late = 25000
+publish_first = true
+
+[clock.display]
+unit = "微秒"
+step = 25000
+phase = 0
+source = "示例中 UI 在固定间隔读取结果，命中点对齐。"
+
+[fleet]
+required = ["desktop", "integrated"]
+optional = ["portable"]
+preserve = ["W1","W2"]
+source = "演示支持清单。保留玩法时刻与区域轮廓，允许改变光泽。"
+selector = "启动时能识别下列设备和平台，局内不能按未来负载切换。"
+
+[target.desktop]
+group = "desktop"
+device = "discrete"
+platform = "modern"
+condition = "1080p-high-crowd-hot"
+allow = ["traced","outline"]
+limits = {frame_us_p95 = 16667, history_bytes = 196608}
+min_samples = 5
+source = "演示协议 A，允许两条有轮廓的路径，验收条件为热机拥挤场景。"
+
+[target.integrated]
+group = "integrated"
+device = "igpu"
+platform = "basic"
+condition = "720p-low-crowd-hot"
+allow = ["traced","outline"]
+limits = {frame_us_p95 = 33333, history_bytes = 196608}
+min_samples = 5
+source = "演示协议 B，同样保留轮廓。"
+
+[target.portable]
+device = "portable"
+platform = "basic"
+condition = "720p-low-crowd-hot"
+allow = ["outline"]
+limits = {frame_us_p95 = 33333, history_bytes = 196608}
+min_samples = 5
+source = "演示协议 C，候选机型尚未确认。"

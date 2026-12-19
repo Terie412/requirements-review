@@ -1,0 +1,76 @@
+# 虚构设备及样本，不能用于实际工程的证明。
+basis = "hypothesis"
+
+[project]
+build = "demo-17"
+features = {dx12_backend = true, basic_backend = true}
+source = "示例构建清单。"
+
+[platform.modern]
+revision = "modern-os1"
+features = {dx12 = true, basic = true}
+source = "演示运行环境 A。"
+[platform.basic]
+revision = "basic-os2"
+features = {dx12 = false, basic = true}
+source = "演示运行环境 B。"
+
+[device.discrete]
+revision = "gpu-a-driver-7"
+features = {ray_query = true, outline_shader = true}
+source = "模拟探测 A，已验证所需具体特性。"
+[device.igpu]
+revision = "gpu-b-driver-3"
+features = {ray_query = false, outline_shader = true}
+source = "模拟探测 B，不按厂牌猜测特性。"
+[device.portable]
+revision = "portable-driver-5"
+features = {}
+source = "只有型号与驱动记录，尚缺特性探测。"
+
+[clock.authority]
+unit = "微秒"
+step = 12500
+phase = 0
+source = "演示配置，命中对齐权威步。"
+
+[path.traced]
+needs = ["project.dx12_backend","platform.dx12","device.ray_query"]
+preserves = ["W1","W2"]
+clock = "authority"
+record_bytes = 64
+source = "演示路径 A，轮廓独立于光泽。"
+[path.outline]
+needs = ["project.basic_backend","platform.basic","device.outline_shader"]
+preserves = ["W1","W2"]
+clock = "authority"
+record_bytes = 64
+source = "演示路径 B，省略光泽，保留同一条轮廓。"
+
+[history]
+actors = 10
+duration = 3000000
+unit = "微秒"
+source = "每个权威步记录一次，保留当前和三秒前的记录。"
+
+[[bench]]
+target = "desktop"
+path = "traced"
+build = "demo-17"
+platform_rev = "modern-os1"
+device_rev = "gpu-a-driver-7"
+condition = "1080p-high-crowd-hot"
+metric = "frame_us_p95"
+samples = [12000, 13200, 14500, 14400, 15100]
+source = "演示数据 A，单位微秒，已剔除预热。"
+
+[[bench]]
+target = "integrated"
+path = "outline"
+build = "demo-17"
+platform_rev = "basic-os2"
+device_rev = "gpu-b-driver-3"
+condition = "720p-low-crowd-hot"
+metric = "frame_us_p95"
+samples = [24700, 25300, 28400, 28800, 30600]
+source = "演示数据 B，单位微秒，已剔除预热。"
