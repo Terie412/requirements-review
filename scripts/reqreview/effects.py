@@ -27,7 +27,7 @@ def verdict(mode, comparable, changed, open_pair):
     return "已确认不变"
 
 
-def check_effects(s):
+def check_effects(s, *, crosscheck=True):
     if not s.effects:
         return []
     q = Logic(s)
@@ -67,12 +67,13 @@ def check_effects(s):
                 fixed=s.pretty({k: v for k, v in witness.items() if k != name}),
                 values=[d.pretty(witness[name]), d.pretty(v)],
                 results=[
-                    "不适用" if out in p.inactive else s.outputs[out].pretty(p.env[out]) for p in (a, b)
+                    "不适用" if out in p.inactive else s.outputs[out].pretty(p.env[out])
+                    for p in (a, b)
                 ],
             )
         # Cross-check without the solver on small domains. Grouping by every other input
         # turns "there exists a pair" into a finite set cardinality check.
-        if s.size <= LIMIT:
+        if crosscheck and s.size <= LIMIT:
             rows = defaultdict(list)
             for env in assignments(s.sources):
                 if not accepts(s, env):

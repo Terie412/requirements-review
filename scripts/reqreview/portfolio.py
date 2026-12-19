@@ -1,23 +1,11 @@
 """Find the actual users of shared requirements. No directory-wide conflation of alternatives."""
 
-from pathlib import Path
-
-from .logic import compare
-from .packet import pack
+from .logic import Unknown, compare
+from .packet import DEFAULT, pack, roots
+from .regression import regress
 from .review import inspect
 from .spec import SPEC, Spec
 from .terms import Invalid, need
-
-DEFAULT = SPEC / "current.list"
-
-
-def roots(path=DEFAULT):
-    items = [
-        r.split("#", 1)[0].strip() for r in Path(path).read_text(encoding="utf-8-sig").splitlines()
-    ]
-    items = [n for n in items if n]
-    need(items and len(items) == len(set(items)), "目录为空或条目重复")
-    return items
 
 
 def joins(s, goal):
@@ -46,7 +34,9 @@ def combine(baseline, proposal):
     files = {**baseline.files, **proposal.files}
     name = "joint_" + baseline.name
     need(name not in files, "组合名重复")
-    files[name] = f"专题 {baseline.title} · 提案合并审查\n引入 {baseline.name}\n引入 {proposal.name}\n"
+    files[name] = (
+        f"专题 {baseline.title} · 提案合并审查\n引入 {baseline.name}\n引入 {proposal.name}\n"
+    )
     return Spec(name, sources=files)
 
 
@@ -91,12 +81,18 @@ def index_review(proposal, index=DEFAULT, folder=SPEC, packets=None):
         try:
             diff = compare(base, merged)
             row["delta"] = diff
-        except Invalid as exc:
+        except (Invalid, Unknown) as exc:
             row["needMapping"] = str(exc)
+        try:
+            row["regression"] = regress(base, merged)
+        except (Invalid, Unknown) as exc:
+            row["regressionError"] = str(exc)
         if base.states:
             row["note"] = "差异表只比较当前一步，跨步性质请看各自从初态开始的检查。"
     unresolved = any(
         r.get("needMapping")
+        or r.get("regressionError")
+        or r.get("regression", {}).get("status") == "有待确认项"
         or r.get("after") != "范围内未见违反"
         or r.get("delta", {}).get("excluded") is not None
         or r.get("delta", {}).get("extra") is not None
@@ -105,7 +101,9 @@ def index_review(proposal, index=DEFAULT, folder=SPEC, packets=None):
     )
     if not reports:
         status = "没有已声明的关联，需确认术语和共享条款"
-    elif any(r["after"] == "有反例" for r in reports):
+    elif any(
+        r["after"] == "有反例" or r.get("regression", {}).get("status") == "有反例" for r in reports
+    ):
         status = "有反例"
     elif any(r["after"] in ("无法合并", "检查未完成") for r in reports):
         status = "检查未完成"
@@ -141,7 +139,12 @@ def digest_review(result):
                 lines.append("  确定性改变   " + "、".join(gaps))
             if row["delta"]["extra"] is not None or row["delta"]["excluded"] is not None:
                 lines.append("  合法输入范围发生变化")
-        for k in ["reason", "needMapping", "note"]:
+        if "regression" in row:
+            lines.append("  旧承诺　" + row["regression"]["status"])
+            for c in row["regression"]["contracts"]:
+                if c["change"] != "保留" or c["outcome"] != "仍满足":
+                    lines.append(f"    {c['id']}　{c['change']}　{c['outcome']}")
+        for k in ["reason", "needMapping", "regressionError", "note"]:
             if row.get(k):
                 lines.append("  " + row[k])
     if result["noDeclaredLink"]:

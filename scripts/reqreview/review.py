@@ -76,7 +76,9 @@ def evidence(rec):
     if code == "已注明待定":
         return more["ask"]
     if code == "数值越界":
-        return f"按 {label} 算出的{more['field']}为 {more['value']}，超出声明的范围 {more['range']}。"
+        return (
+            f"按 {label} 算出的{more['field']}为 {more['value']}，超出声明的范围 {more['range']}。"
+        )
     if code == "验收不符":
         return f"例子 {ids[0]} 期望{ids[1]}为 {more['expected']}，按规则得到 {more['actual']}。"
     if code == "例子未决":
@@ -100,13 +102,19 @@ def evidence(rec):
     return code + " · " + label
 
 
-def inspect(s, sample=True, limit=60000, depth=6, budget=80, seed=27):
+def inspect(s, sample=True, limit=60000, depth=6, budget=80, seed=27, *, crosscheck=True):
     resolved = Logic(s).inspect()
-    exact = exhaustive(s, limit)
+    exact = (
+        exhaustive(s, limit)
+        if crosscheck
+        else {"skipped": "内存试改不重复逐项枚举，请用 check 复核定稿。"}
+    )
     local = resolved["issues"]
     if "skipped" not in exact:
         ref = exact["issues"]
-        if local.keys() != ref.keys() or any(x["input"] != ref[k]["input"] for k, x in local.items()):
+        if local.keys() != ref.keys() or any(
+            x["input"] != ref[k]["input"] for k, x in local.items()
+        ):
             raise AssertionError(
                 "有限枚举与 SMT 的分类或第一个输入不一致 "
                 + s.name
@@ -121,7 +129,7 @@ def inspect(s, sample=True, limit=60000, depth=6, budget=80, seed=27):
     alternatives = contrast(s)
     interpretations = readings(s, HARD)
     relations = analyze_choices(s)
-    effects = check_effects(s)
+    effects = check_effects(s, crosscheck=crosscheck)
     notes = rules_cover(s)
     unresolved = [x["id"] for x in notes if x["kind"] == "假设"]
     if s.states:
@@ -140,7 +148,9 @@ def inspect(s, sample=True, limit=60000, depth=6, budget=80, seed=27):
                 if v["witness"] != expected:
                     raise AssertionError("可达性与独立有界展开不符 " + s.name + " " + k)
         relevant = graph.get("local", {})
-        errors = [k for k, r in relevant.items() if r["code"] in HARD] + list(graph.get("failures", {}))
+        errors = [k for k, r in relevant.items() if r["code"] in HARD] + list(
+            graph.get("failures", {})
+        )
         for k, v in sym["checks"].items():
             if v["kind"] == "始终" and v["witness"] is not None:
                 errors.append("违反不变条件/" + k)
@@ -243,9 +253,13 @@ def summary(x):
             out.append(d.get("skipped") or "状态图尚未完整，仍有未决或超出预算。")
 
         if not d.get("skipped"):
-            out.append(f"从初始状态实际可达 {d['reachable']} 种，类型可以拼出 {d['potential']} 种。")
+            out.append(
+                f"从初始状态实际可达 {d['reachable']} 种，类型可以拼出 {d['potential']} 种。"
+            )
             for v in d["failures"].values():
-                out.append(f"{v['code']} {v['id']}　" + " → ".join(event_name(t) for t in v["path"]))
+                out.append(
+                    f"{v['code']} {v['id']}　" + " → ".join(event_name(t) for t in v["path"])
+                )
                 if v.get("cycle"):
                     out.append("可无限重复　" + " → ".join(event_name(t) for t in v["cycle"]))
             for v in d["obligations"]:

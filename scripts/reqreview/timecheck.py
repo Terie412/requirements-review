@@ -17,7 +17,7 @@ def successor(s, p):
     return {v: p.env["后" + v] for v in s.states}
 
 
-def explore(s, limit=30000):
+def explore(s, limit=30000, *, observe=None):
     if not s.states:
         return {"skipped": "没有跨步状态"}
     if s.alphabet > limit:
@@ -87,6 +87,8 @@ def explore(s, limit=30000):
             admitted += 1
             summary.collect(p)
             nxt = successor(s, p)
+            if observe is not None:
+                observe(current, p, nxt)
             for err in p.issues:
                 if err["code"] in ("同值重叠", "违反不变条件", "例子未决", "已注明待定"):
                     continue
@@ -114,7 +116,9 @@ def explore(s, limit=30000):
         valid = {v for v in parents if c.expr.calc(unpack(v))}
         info = {"id": c.key, "kind": name}
         if name == "始终":
-            info["result"] = "违反" if len(valid) != len(parents) else ("成立" if complete else "未定")
+            info["result"] = (
+                "违反" if len(valid) != len(parents) else ("成立" if complete else "未定")
+            )
         elif name == "可达":
             if valid:
                 stop = next(v for v in parents if v in valid)
@@ -238,6 +242,8 @@ def bounded(s, depth=6):
                 break
             solver.add(lift(logic.legal, t))
             for k in s.states:
-                solver.add(lift(logic.valid["后" + k], t), at(k, t + 1) == lift(logic.env["后" + k], t))
+                solver.add(
+                    lift(logic.valid["后" + k], t), at(k, t + 1) == lift(logic.env["后" + k], t)
+                )
         result[c.key] = dict(kind=c.row.kind, witness=found, trace=values)
     return dict(bound=depth, checks=result)

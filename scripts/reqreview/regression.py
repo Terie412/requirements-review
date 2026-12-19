@@ -46,8 +46,13 @@ def evaluate(s, items):
     q = Logic(s)
     report = q.inspect()
     need("空域/" not in report["issues"], "输入范围为空，无法核对承诺。请先 check。")
-    effects = {e["id"]: e for e in check_effects(s)}
     graph = explore(s) if s.states else {}
+    return q, evaluate_obligations(items, report, check_effects(s), graph)
+
+
+def evaluate_obligations(items, report, effect_rows, graph):
+    """Classify checks against the already-frozen obligations of this analysis."""
+    effects = {e["id"]: e for e in effect_rows}
     goals = {g["id"]: g for g in graph.get("obligations", [])}
     data = {}
     for c in items:
@@ -58,7 +63,9 @@ def evaluate(s, items):
         if kind in ("始终", "可达", "终须"):
             goal = goals.get(key, {"result": "未定"})
             result = goal["result"]
-            observations = [goal] + [a for a in graph.get("failures", {}).values() if a["id"] == key]
+            observations = [goal] + [
+                a for a in graph.get("failures", {}).values() if a["id"] == key
+            ]
             if result in ("违反", "不可达", "可能永不兑现"):
                 status = "违反"
             elif result not in ("成立", "可达"):
@@ -90,11 +97,14 @@ def evaluate(s, items):
                     continue
                 observations.append(entry)
         data[key] = {"status": status, "evidence": observations}
-    return q, data
+    return data
 
 
 def regress(before: Spec, after: Spec):
-    need(not before.choice_name and not after.choice_name, "候选集合请先逐版检查，没有自动的候选映射。")
+    need(
+        not before.choice_name and not after.choice_name,
+        "候选集合请先逐版检查，没有自动的候选映射。",
+    )
     need(
         before.sources == after.sources and before.states == after.states,
         "两版输入或状态定义不同，先明确同名同域映射。",

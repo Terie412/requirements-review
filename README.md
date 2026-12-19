@@ -74,11 +74,28 @@ python scripts/review.py regress after_hit change
 
 带文件扩展名的参数指向自己的项目，例如 `python scripts/review.py check specs/claim.req`。不带扩展名的短名调用 [内置示例](assets/examples)。示例故意包含反例、待定项和正确对照。
 
+## 条款都自洽，改错一个等号能发现吗？
+
+收件人的取件码在第 30 分钟仍然有效。仅测试第 29 和 31 分钟，就算把“含 30”误改成“不含 30”，原有例子依然成立。另一组负责手工核验的人却写过第 30 分钟的承诺。
+
+```bash
+python scripts/review.py audit delivery --source assets/examples/delivery_source.txt --review assets/examples/delivery_review.json
+python scripts/review.py coverage delivery --observations assets/examples/delivery_observations.json
+python scripts/review.py mutate delivery --kind boundary
+python scripts/review.py mutate delivery --kind boundary --index assets/examples/review_lab.list
+python scripts/review.py change fees fees_v2
+```
+
+第一条用手写示例复核记录演示怎样找出没写进规格的整项要求。第二条会给出正好第 30 分钟这个缺失样本。后面两次试改只在内存做，带上对应清单后，人工核验的 P3 能拦住这个错误。最后一条还会追查新版删掉的旧例子。详见[逐步复验与结果解释](references/review-quality.md)。
+
 ## 工具能判断什么
 
 - **AI 交叉审查**用原话查错写、漏写和擅自补全。只有独立上下文真的完成了复核，才能标为独立审查。脚本不会自行上传原文。
 - **静态检查、枚举和 SMT/Z3** 用于结构、条件覆盖、冲突、数值边界与反例求解。
 - **模型检查与性质测试** 用于可达状态、操作顺序、无限等待和失败序列。抽样未发现错误不等于证明没有错误。
 - **差异分析和回归验证** 区分有意的变化和被破坏的旧承诺。检查结果不能自动批准入库。
+
+- **变异测试** 试改边界、时长、次数、系数、分档与逻辑，找出行为变化但没有约束报警的场景。是否有错由原意和已批准的决定判断。
+- **覆盖分析** 分开统计字段、判断两面、条件、边界、分档与状态迁移。没有观测日志时只讨论规格里的例子。
 
 原文和规格同时遗漏的信息仍可能无法发现。模型的结论只适用于声明的范围。详见 [一次独立复核找出的两处转写错误](references/cross-review.md)。

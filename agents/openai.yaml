@@ -1,4 +1,4 @@
 interface:
   display_name: "需求评审"
-  short_description: "把自然语言转成可检查的需求规格，发现规则冲突、边界遗漏和改动影响"
-  default_prompt: "用 $requirements-review 评审这条新需求，列出能复现的问题、受影响的旧约定和需要我决定的事项。"
+  short_description: "核对需求原意，试改规则找验收缺口，检查边界、跨专题影响和旧承诺"
+  default_prompt: "用 $requirements-review 评审这条需求，找出误读、规则冲突和改错也不会报警的场景，说明影响与待裁决事项。"

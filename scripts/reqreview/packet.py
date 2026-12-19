@@ -2,14 +2,41 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from pathlib import Path
 
-from .spec import ROOT, Spec
+from .spec import ROOT, SPEC, Spec
 from .terms import need
 
 MODULE = re.compile(r"(?m)^# 模块 ([a-z][a-z0-9_]*)\.req\n")
+
+
+DEFAULT = SPEC / "current.list"
+
+
+def roots(path=DEFAULT):
+    items = [
+        r.split("#", 1)[0].strip() for r in Path(path).read_text(encoding="utf-8-sig").splitlines()
+    ]
+    items = [n for n in items if n]
+    need(items and len(items) == len(set(items)), "目录为空或条目重复")
+    return items
+
+
+def catalogue(index):
+    """Use only explicitly listed roots. Each root resolves its own local, transitive imports."""
+    path = Path(index).resolve()
+    need(path.is_file(), f"缺少入口清单 {index}")
+    return {k: Spec(k, path.parent) for k in roots(path)}
+
+
+def topics(file):
+    if Path(file).suffix == ".list":
+        return catalogue(file)
+    s = load(file)
+    return {s.name: s}
 
 
 def example_name(value):
@@ -33,6 +60,12 @@ def load(value):
     return result
 
 
+def material_id(spec, source):
+    # Fingerprint the exact material, never the author's verdict or solver output.
+    data = json.dumps([source, spec.expand()], ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(data.encode("utf8")).hexdigest()
+
+
 def pack(spec, source=None):
     guide = (ROOT / "assets" / "reader.md").read_text(encoding="utf8").strip()
     body = ""
@@ -40,5 +73,10 @@ def pack(spec, source=None):
         need(bool(source.strip()), "提供的需求原文为空")
         # A JSON string leaves no raw module boundary inside supplied text.
         text = json.dumps(source, ensure_ascii=False)
-        body = "\n\n## 待核对的需求原文（JSON 字符串）\n\n" + text
+        body = (
+            "\n\n材料编号　"
+            + material_id(spec, source)
+            + "\n\n## 待核对的需求原文（JSON 字符串）\n\n"
+            + text
+        )
     return guide + body + "\n\n## 本次待审规格\n\n" + spec.expand()

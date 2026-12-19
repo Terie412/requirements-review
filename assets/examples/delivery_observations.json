@@ -1,0 +1,5 @@
+[
+  {"topic":"delivery","given":{"是本人":true,"已过":29},"measured":{"可以开柜":true}},
+  {"topic":"delivery","given":{"是本人":true,"已过":31},"measured":{"可以开柜":false}},
+  {"topic":"delivery","given":{"是本人":false,"已过":0},"measured":{"可以开柜":false}}
+]

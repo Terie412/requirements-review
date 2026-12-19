@@ -44,6 +44,11 @@ def arguments(argv=None):
         "list": "查看内置示例",
         "validate": "检查语法、类型、单位、引用和循环依赖",
         "ask": "分析一组指定输入",
+        "batch": "批量计算单步结果，可选比对 JSON 观测",
+        "audit": "核对数值声明、适用范围、原话和条款的双向复核记录",
+        "mutate": "在内存试改规则，并检查引用方和未受保护的变化",
+        "coverage": "检查字段、判断、条件、边界与状态迁移的覆盖",
+        "change": "替换共享规格后，对引用入口逐一检查、对比并回归",
         "finite": "穷举单步小题",
         "pack": "导出供独立 AI 复核的文本",
         "check": "检查冲突、遗漏、承诺、可达性和性质",
@@ -55,24 +60,49 @@ def arguments(argv=None):
         if name == "list":
             continue
         p.add_argument("file", help="完整 .req 路径、.txt 审查包路径，或内置示例的短名")
-        if name in ("diff", "regress"):
+        if name in ("mutate", "coverage"):
+            p.add_argument("--imports", action="store_true", help="同时统计引入的规则或字段")
+        if name == "batch":
+            p.add_argument(
+                "records", type=Path, help="UTF-8 JSON 数组，每项含 given，可含 topic、measured"
+            )
+        if name == "coverage":
+            p.add_argument("--observations", type=Path, help="JSON 观测数组。省略时只统计规格例子")
+        if name == "audit":
+            p.add_argument("--source", type=Path, help="核对的 UTF-8 原文")
+            p.add_argument("--review", type=Path, help="复核者交回的 JSON，不代表已独立核对")
+        if name == "mutate":
+            p.add_argument("--kind", choices=("all", "boundary", "number", "logic"), default="all")
+            p.add_argument(
+                "--step", type=interval(1, 10**12), default=1, help="数值试改步长，按原单位"
+            )
+            p.add_argument("--rule", action="append", default=[], help="可重复，编号或 模块.编号")
+            p.add_argument("--limit", type=interval(1, 10000), default=40, help="本批最多试改几处")
+            p.add_argument(
+                "--offset", type=interval(0, 10**9), default=0, help="跳过此前的试改位置数"
+            )
+        if name in ("diff", "regress", "change"):
             p.add_argument("other", help="候选版本")
         if name == "ask":
             p.add_argument("givens", nargs="*", metavar="字段=值")
-        if name == "impact":
+        if name in ("impact", "change", "mutate"):
             p.add_argument("--index", type=Path, help="当前库入口清单，与现行规格在同一目录")
         if name == "pack":
-            p.add_argument("--source", type=Path, help="原始自然语言需求的 UTF-8 文本，仅供审阅者阅读")
+            p.add_argument(
+                "--source", type=Path, help="原始自然语言需求的 UTF-8 文本，仅供审阅者阅读"
+            )
             p.add_argument("--out", type=Path, help="新 .txt 文件，已有文件不会覆盖")
-        if name in ("check", "impact", "regress", "diff"):
+        if name in ("check", "impact", "regress", "diff", "change", "mutate", "audit", "coverage"):
             p.add_argument("--json", action="store_true")
-        if name in ("check", "impact", "regress"):
+        if name in ("check", "impact", "regress", "change", "mutate", "audit", "coverage"):
             p.add_argument(
                 "--strict", action="store_true", help="有反例、未决、未完成或无已声明关联时返回 2"
             )
         if name == "check":
             p.add_argument("--fast", action="store_true", help="跳过定向边界抽样与性质生成")
-            p.add_argument("--depth", type=interval(0, 100), default=6, help="Z3 有界路径深度，默认 6")
+            p.add_argument(
+                "--depth", type=interval(0, 100), default=6, help="Z3 有界路径深度，默认 6"
+            )
             p.add_argument("--seed", type=int, default=27, help="抽样种子，默认 27")
             p.add_argument(
                 "--samples", type=interval(1, 10000), default=80, help="每类抽样预算，默认 80"
@@ -87,7 +117,8 @@ def single(s, pairs):
         need(sep and k in s.sources and k not in env, "输入不存在、重复或格式错误 " + k)
         env[k] = s.sources[k].encode(value)
     need(
-        env.keys() == s.sources.keys(), "请补全输入 " + ", ".join(sorted(s.sources.keys() - env.keys()))
+        env.keys() == s.sources.keys(),
+        "请补全输入 " + ", ".join(sorted(s.sources.keys() - env.keys())),
     )
     need(accepts(s, env), "指定输入不符合限定。")
     p = assess(s, env)
@@ -149,7 +180,8 @@ def diff_text(d):
 
 
 def impact(s, a):
-    from reqreview.portfolio import DEFAULT, index_review
+    from reqreview.packet import DEFAULT
+    from reqreview.portfolio import index_review
 
     if a.index is not None:
         index = a.index.resolve()
@@ -170,7 +202,36 @@ def analyze(s, a):
     except ImportError as exc:
         raise Invalid(f"完整分析需要 scripts/requirements.txt 中的依赖。缺少 {exc.name}。") from exc
     try:
-        if a.mode == "diff":
+        if a.mode == "mutate":
+            from reqreview.mutation import mutate, mutation_text
+
+            data = mutate(
+                a.file,
+                index=a.index,
+                kind=a.kind,
+                step=a.step,
+                rules=a.rule,
+                limit=a.limit,
+                offset=a.offset,
+                imports=a.imports,
+            )
+            show = mutation_text
+        elif a.mode == "coverage":
+            from reqreview.coverage import coverage, coverage_text
+
+            data = coverage(a.file, observations=a.observations, imports=a.imports)
+            show = coverage_text
+        elif a.mode == "audit":
+            from reqreview.audit import audit, audit_text
+
+            data = audit(s, a.source, a.review)
+            show = audit_text
+        elif a.mode == "change":
+            from reqreview.changes import change_text, replace_review
+
+            data = replace_review(a.file, a.other, a.index)
+            show = change_text
+        elif a.mode == "diff":
             data = compare(s, load(a.other))
             data["states"] = bool(s.states)
             show = diff_text
@@ -195,6 +256,14 @@ def main(argv=None):
         for f in sorted(SPEC.glob("*.req")):
             print(f.stem, Spec(f.stem).title)
         return 0
+    if a.mode == "batch":
+        from reqreview.observations import batch
+        from reqreview.packet import topics
+
+        print(render(batch(topics(a.file), a.records)))
+        return 0
+    if a.mode in ("mutate", "coverage", "change"):
+        return analyze(None, a)
     s = load(a.file)
     if a.mode == "pack":
         export(s, a)
