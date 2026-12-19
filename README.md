@@ -1,0 +1,84 @@
+# requirements-review · 需求评审
+
+策划说“真实伤害以后穿透所有护盾”。战斗组知道要调整特殊护盾，可谁会提醒他们，新手教学最后一步恰好要求玩家用盾挡住真实伤害？
+
+这个 Codex Skill 把自然语言需求整理成能检查的中文 `.req` 规格。它帮团队在写代码前发现冲突、遗漏和意外变化，给出能复现问题的输入、操作过程和需要人决定的取舍。检查器只读规格，与游戏引擎、战斗框架和业务代码无关。
+
+**[Skill 入口](SKILL.md) · [完整评审案例](references/walkthrough.md) · [DSL 语法](references/dsl.md) · [分析方法](references/methods.md) · [命令手册](references/cli.md)**
+
+## 从一句话到下一版需求
+
+```mermaid
+flowchart TD
+    A["策划用自然语言描述改动"] --> B["AI 转写成候选条款"]
+    B --> C["AI 独立对照原话与条款"]
+    C --> D["在副本中合并为 V2"]
+    V["现行规格库 V1"] --> D
+    D --> E["自洽性检查<br/>哪些情况会出错？"]
+    D --> F["规格差异分析<br/>谁的行为会改变？"]
+    D --> G["回归验证<br/>哪项旧承诺会失效？"]
+    E --> H["汇总反例，由负责人裁决"]
+    F --> H
+    G --> H
+    H -->|需澄清| B
+    H -->|批准后更新| V
+```
+
+团队只维护一份现行需求。原始草稿用于转写和复核，获准后把规则、边界、设计意图和验收场景放在一起。人在评审时只需看具体后果，历史修改及理由由版本控制保存。[各步骤怎么操作](references/workflow.md)
+
+## 看一份实际的 DSL
+
+以 [welcome.req](assets/examples/welcome.req) 为例，设计者想让没有领到奖励的人还能重试。
+
+```text
+专题 发放失败后还能重试吗
+范围 一名有资格的用户，当天尚未成功领取。
+意图 不让一次失败用掉当天的机会。
+依据 F1 本次发放成功后才算领过，发放失败可重试。
+输入 发放成功 : 判断
+结论 允许重试 : 判断
+规则 R1 据 F1 当 总是 则 允许重试 = 非 发放成功
+例子 E1 给 发放成功=否 应 允许重试=是
+例子 E2 给 发放成功=是 应 允许重试=否
+```
+
+## 如何使用
+
+仓库根目录就是技能目录。可以直接向 Codex 提供 [SKILL.md](SKILL.md) 路径，或把仓库放入 Codex 的个人 skills 目录，目录名保持为 `requirements-review`。在能发现该技能的对话中试试下面的请求。
+
+> 用 $requirements-review 评审这份新需求。先核对是否忠实于原话，再结合现行规格找冲突和遗漏。请用具体场景解释影响，先不要改动已批准的规则。
+
+复核原文和制作审查包无需游戏工程。自带的命令行检查器使用 Python 3.11 及以上。下列命令从仓库根目录运行。
+
+```bash
+python scripts/review.py validate welcome
+python scripts/review.py finite conflict
+```
+
+如需精确求解、历史路径或性质测试，先将依赖装在仓库的私有目录中。
+
+```bash
+python -m pip install --target .deps -r scripts/requirements.txt
+python scripts/review.py check conflict
+python scripts/review.py impact pierce
+python scripts/review.py diff after_hit change
+python scripts/review.py regress after_hit change
+```
+
+| 命令中的示例 | 应当看到什么 |
+| --- | --- |
+| `check conflict` | 六种组合中，真实伤害遇到实盾时，两条要求给出相反答案 |
+| `impact pierce` | 直接取消例外后，受击结算改变，新手教学 L4 再也无法完成 |
+| `diff after_hit change` | 九项结果里有八项能举出变化的输入，统计伤害保持不变 |
+| `regress after_hit change` | 旧例 E2、E3 不再满足。有免死保护就不会倒下的保证依然成立 |
+
+带文件扩展名的参数指向自己的项目，例如 `python scripts/review.py check specs/claim.req`。不带扩展名的短名调用 [内置示例](assets/examples)。示例故意包含反例、待定项和正确对照。
+
+## 工具能判断什么
+
+- **AI 交叉审查**用原话查错写、漏写和擅自补全。只有独立上下文真的完成了复核，才能标为独立审查。脚本不会自行上传原文。
+- **静态检查、枚举和 SMT/Z3** 用于结构、条件覆盖、冲突、数值边界与反例求解。
+- **模型检查与性质测试** 用于可达状态、操作顺序、无限等待和失败序列。抽样未发现错误不等于证明没有错误。
+- **差异分析和回归验证** 区分有意的变化和被破坏的旧承诺。检查结果不能自动批准入库。
+
+原文和规格同时遗漏的信息仍可能无法发现。模型的结论只适用于声明的范围。详见 [一次独立复核找出的两处转写错误](references/cross-review.md)。
