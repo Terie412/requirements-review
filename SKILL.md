@@ -9,7 +9,7 @@ description: 评审需求，转写独立于实现的 .req 规格，核对原意�
 
 ## 语言选择 / Language / 言語 / 언어
 
-- 用户指定的语言优先。回复默认跟随用户，规格默认跟随现有项目或原始需求。按需分别选择两者。中文读 [DSL](references/dsl.md)，示例见 [重试](assets/languages/zh/retry.req)。
+- 用户指定的语言优先。回复默认跟随用户，规格默认跟随现有项目或原始需求。按需分别选择两者。中文读[快速入门](references/guide.zh.md)，示例见 [重试](assets/languages/zh/retry.req)。
 - **English** · Read the [English guide](references/guide.en.md). Review in the user's language. Keep domain terms and prose in the project's language. Pass `--lang en` for English summaries and packets.
 - **日本語** · [日本語ガイド](references/guide.ja.md)を参照。回答は依頼者の言語で、仕様の用語と説明はプロジェクトの言語で書く。日本語の要約とレビュー資料には `--lang ja` を指定する。
 - **한국어** · [한국어 안내서](references/guide.ko.md)를 참고한다. 답변은 사용자의 언어로, 명세의 용어와 설명은 프로젝트의 언어로 작성한다. 한국어 요약과 검토 자료에는 `--lang ko`를 사용한다.

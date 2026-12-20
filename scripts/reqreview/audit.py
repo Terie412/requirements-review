@@ -16,7 +16,8 @@ from .packet import material_id
 from .questions import rules_cover
 from .regression import contracts
 from .review import textmap
-from .terms import SCALAR, Invalid, need
+from .syntax import quoted
+from .terms import SCALAR, Invalid, compose, need
 
 REVIEW_CODES = {
     "match": "对应",
@@ -48,6 +49,8 @@ def trace(s, source, review=None):
             label = f"复核第 {i} 项"
             need(type(item) is dict, label + " 需要一个对象")
             ns, ks = item.get("lines"), item.get("refs")
+            if isinstance(ks, list) and all(isinstance(k, str) for k in ks):
+                ks = [compose(k) for k in ks]
             v, note = item.get("verdict"), item.get("note")
             if isinstance(v, str):
                 v = REVIEW_CODES.get(v, v)
@@ -180,21 +183,42 @@ def ranges(s):
     return out
 
 
+POSITIVE = re.compile(
+    r"正整数|正数|大于\s*(?:零|0(?!\d|\.\d))|\bpositive\b|greater than (?:zero\b|0(?!\d|\.\d))|"
+    r"正の(?:数|整数|値)|(?:0|ゼロ)より大き|양의\s*(?:수|정수)|양수|0보다\s*(?:큰|커)|>\s*0(?!\d|\.\d)",
+    re.I,
+)
+NEGATED_OR_INCLUSIVE = re.compile(
+    r"\b(?:non[ -]?positive|not|never|zero or positive|positive or (?:zero|0)|greater than or equal)\b|"
+    r"(?:zero|0)\s+or\s+(?:greater|more|positive)\b|"
+    r"不(?:是|为|必|要求|一定|大于)|非正|(?:正数|正整数|零|0)\s*(?:或|或者)(?:等于)?\s*(?:零|0|正数|正整数)|"
+    r"ではな|でなく|でない|とは限ら|なくても|(?:0|ゼロ)(?:または|も可)|または(?:0|ゼロ)|"
+    r"아니|아닌|않|(?:0|영)\s*(?:또는|도 가능)|또는\s*(?:0|영)",
+    re.I,
+)
+
+
+def scope_fields(phrase, keys):
+    # Match whole Latin identifiers while allowing attached Japanese and
+    # Korean particles. Prefer the longest field where domain terms overlap.
+    if not keys or not POSITIVE.search(phrase) or NEGATED_OR_INCLUSIVE.search(phrase):
+        return set()
+    pattern = "|".join(re.escape(k) for k in sorted(keys, key=len, reverse=True))
+    return set(re.findall(rf"(?<![A-Za-z0-9_])(?:{pattern})(?![A-Za-z0-9_])", phrase))
+
+
 def scope_questions(s, sections):
     # This is a reading prompt, never an inferred product restriction.
     result = []
     q = None
     for row in sections:
-        for phrase in re.split(r"[，。、；,;!?！？]|\.(?=\s|$)", row["text"]):
-            if not re.search(
-                r"正整数|正数|大于零|大于 ?0|\bpositive\b|greater than (?:zero|0)\b|"
-                r"正の(?:数|整数|値)|(?:0|ゼロ)より大き|양의 (?:수|정수)|양수|0보다 (?:큰|커)|>\s*0\b",
-                phrase,
-                re.I,
-            ):
+        prose = quoted(row["text"].split(" ", 1)[1])
+        for phrase in re.split(r"[，。、；,;!?！？]|\.(?=\s|$)", prose):
+            fields = scope_fields(compose(phrase), s.sources)
+            if not fields:
                 continue
             for k, d in s.sources.items():
-                if not (k in phrase and d.numeric() and d.lo <= 0 <= d.hi):
+                if not (k in fields and d.numeric() and d.lo <= 0 <= d.hi):
                     continue
                 q = q or Logic(s)
                 local = [

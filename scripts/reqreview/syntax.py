@@ -6,7 +6,7 @@ import json
 import re
 from functools import lru_cache
 
-from .terms import Invalid, need
+from .terms import Invalid, compose, need
 
 DOC = {"spec": "专题", "scope": "范围", "intent": "意图", "term": "术语", "source": "出处"}
 FACT = {"fact": "依据", "assume": "假设"}
@@ -225,10 +225,12 @@ def statements(lines, module):
         line = uncomment(full).strip()
         if not line:
             continue
-        # Normalize horizontal spacing outside quoted documentation only.
+        # Keep quotes, comments and the raw physical spans untouched.
         code, sep, tail = line.partition('"')
-        if "\t" in code or "  " in code:
-            line = " ".join(code.split()) + (" " if code.endswith((" ", "\t")) else "") + sep + tail
+        code = compose(code)
+        if "\t" in code or "  " in code or "\u3000" in code:
+            code = " ".join(code.split()) + (" " if code[-1:].isspace() else "")
+        line = code + sep + tail
         if full[0].isspace():
             need(parts, f"{module}.req:{i} 首条语句不能缩进")
         else:

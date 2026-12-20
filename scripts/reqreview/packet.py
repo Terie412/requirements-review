@@ -8,9 +8,11 @@ import re
 from pathlib import Path
 
 from .spec import ROOT, SPEC, LocalFiles, Spec
-from .terms import MODULE_NAME, need
+from .terms import compose, need
 
-MODULE = re.compile(rf"(?m)^# (?:模块|module) ({MODULE_NAME})\.req\n")
+# Read both spellings of module headers. Spec validates the composed module
+# name against the same grammar as an on-disk import before using its body.
+MODULE = re.compile(r"(?m)^# (?:模块|module) ([\w\u3099\u309a]+)\.req\n")
 
 
 DEFAULT = SPEC / "current.list"
@@ -20,7 +22,7 @@ def roots(path=DEFAULT):
     items = [
         r.split("#", 1)[0].strip() for r in Path(path).read_text(encoding="utf-8-sig").splitlines()
     ]
-    items = [n for n in items if n]
+    items = [compose(n) for n in items if n]
     need(items and len(items) == len(set(items)), "目录为空或条目重复")
     return items
 
@@ -48,12 +50,17 @@ def load(value):
     file = Path(value)
     if example_name(value):
         return Spec(str(value))
-    need(file.is_file(), f"文件不存在 {value}")
     if file.suffix == ".req":
-        return Spec(file.stem, file.resolve().parent)
+        need(
+            file.is_file() or (not file.stem.isascii() and file.parent.is_dir()),
+            f"文件不存在 {value}",
+        )
+        return Spec(file.stem, file.parent.resolve())
+    need(file.is_file(), f"文件不存在 {value}")
     need(file.suffix == ".txt", "请提供一个 .req 文件、带模块边界的 .txt 审查包，或内置示例名")
     parts = MODULE.split(file.read_text(encoding="utf-8-sig"))
     need(len(parts) >= 3, "审查包中未找到模块边界。原始自然语言草稿请用于 pack --source。")
+    parts[1::2] = [compose(name) for name in parts[1::2]]
     sources = dict(zip(parts[1::2], parts[2::2], strict=True))
     need(len(sources) == (len(parts) - 1) // 2, "审查包里有重复模块")
     result = Spec(parts[-2], folder=file.resolve().parent, sources=sources)

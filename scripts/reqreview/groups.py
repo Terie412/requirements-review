@@ -58,8 +58,9 @@ def expand_rows(rows):
                 "each 需要已声明的枚举，最多八名成员",
             )
             kind = kind_of(text)
+            code, quote, prose = text.partition('"')
             need(
-                "@" in text
+                "@" in code
                 and kind
                 in {
                     "输入",
@@ -79,7 +80,14 @@ def expand_rows(rows):
             )
             for k in groups[group]:
                 out.append(
-                    type(row)(text.replace("@", k), row.module, row.line, kind, row.source, row.end)
+                    type(row)(
+                        code.replace("@", k) + quote + prose,
+                        row.module,
+                        row.line,
+                        kind,
+                        row.source,
+                        row.end,
+                    )
                 )
         except (ValueError, IndexError) as exc:
             raise Invalid(row.loc + " " + str(exc)) from exc

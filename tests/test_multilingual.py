@@ -5,12 +5,14 @@ import tempfile
 import unittest
 from itertools import product
 from pathlib import Path
+from unicodedata import normalize
 
 from reqreview.audit import audit, trace
 from reqreview.coverage import coverage
+from reqreview.feasibility import feasibility
 from reqreview.finite import assess
 from reqreview.languages import LABELS, report
-from reqreview.mutation import mutate
+from reqreview.mutation import decisions, mutate
 from reqreview.observations import batch
 from reqreview.packet import catalogue, load, material_id, pack
 from reqreview.review import inspect
@@ -65,6 +67,10 @@ DATA = {
 }
 
 
+def nfd(text):
+    return normalize("NFD", text)
+
+
 class Multilingual(unittest.TestCase):
     def test_dsl_and_witnesses(self):
         for lang, (elapsed, success, allowed, *_) in DATA.items():
@@ -83,9 +89,11 @@ class Multilingual(unittest.TestCase):
             trial = mutate(path, kind="boundary")
             self.assertEqual(trial["counts"]["caught"], 1)
             self.assertEqual(trial["results"][0]["witness"]["input"][elapsed], 3)
+            guide = (ROOT / "references" / f"guide.{lang}.md").read_text("utf8")
+            self.assertIn(path.read_text("utf8").strip(), guide)
             if lang != "zh":
-                guide = (ROOT / "references" / f"guide.{lang}.md").read_text("utf8")
-                self.assertIn(path.read_text("utf8").strip(), guide)
+                overview = (ROOT / f"README.{lang}.md").read_text("utf8")
+                self.assertIn(path.read_text("utf8").strip(), overview)
 
     def test_state_and_observation_encoding(self):
         for lang, (_, __, ___, remaining, request, claimed, *_rest) in DATA.items():
@@ -244,3 +252,230 @@ rule R [F] ok = {key} > 0'''
         self.assertIn("검토할 명세", command("pack", path, "--lang", "ko").stdout)
         for text in LABELS.values():
             self.assertEqual(len(text.split("|")), 3, text)
+
+    def test_scope_hints_distinguish_identifiers_negation_and_inclusive_zero(self):
+        def flagged(text):
+            model = Spec(
+                "scopecheck",
+                sources={
+                    "scopecheck": f'''spec "Scope"
+scope "{text}"
+fact F "Answer"
+input elapsed : int[-1..3]
+input p : int[0..3]
+input s : int[0..3]
+input 経過 : int[0..3]
+input 経過時間 : int[0..3]
+output ok : bool
+rule R [F] ok = elapsed > 0
+'''
+                },
+            )
+            return [r["field"] for r in audit(model)["scopeQuestions"]]
+
+        self.assertEqual(flagged("elapsed must be positive."), ["elapsed"])
+        self.assertEqual(flagged("経過時間は正の整数。"), ["経過時間"])
+        for text in [
+            "elapsed is not positive",
+            "elapsed must be non-positive",
+            "elapsed must be positive or zero",
+            "elapsed > 0.5",
+            "elapsed不是正数",
+            "elapsed大于零或等于零",
+            "elapsed은 양수가 아니어도 된다",
+            "経過時間は正の整数ではない",
+            "elapsedMore must be positive",
+        ]:
+            with self.subTest(scope=text):
+                self.assertEqual(flagged(text), [])
+
+    def test_member_expansion_keeps_quoted_evidence_verbatim(self):
+        question = 'Ask team@game.io, @담당 and @審査 about "#1" and $5.'
+        raw = """spec "Review"
+fact F "Source"
+enum Group = アヤ | 유나
+each Group output @許可 : bool
+each Group pending 質問_@ [F] when true ask @許可 """ + json.dumps(question, ensure_ascii=False)
+        s = Spec("team", sources={"team": raw})
+        self.assertEqual(set(s.rules), {"質問_アヤ", "質問_유나"})
+        self.assertEqual([r.question for r in s.rules.values()], [question, question])
+        for lang in ("en", "ja", "ko"):
+            self.assertIn(question, report(lang, "audit", audit(s), s))
+        with self.assertRaises(Invalid):
+            Spec(
+                "team",
+                sources={
+                    "team": raw.replace("質問_@", "Q")
+                    .replace("@許可", "許可")
+                    .replace("each Group output", "output")
+                },
+            )
+
+    def test_composed_identifiers_across_imports_packets_reports_and_profiles(self):
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d)
+            raw = f'''spec "Field {nfd("ガード")}"
+fact 根拠 "{nfd("보상")} #1"
+input {nfd("ガ")}1 : int[0..4]
+'''
+            imported = nfd("ガード")
+            (base / (imported + ".req")).write_text(raw, encoding="utf8")
+            topic = "보상"
+            filename = base / (nfd(topic) + ".req")
+            filename.write_text(
+                f"""spec "보상"
+import ガード
+output 지급 : bool
+rule {nfd("결정")} [根拠] {nfd("지급")} = {nfd("ガ")}1 >= 3
+case 점검 given ガ1=3 expect 지급=true
+""",
+                encoding="utf8",
+            )
+            index = base / "current.list"
+            index.write_text(nfd(topic), encoding="utf8")
+            s = catalogue(index)[topic]
+            self.assertEqual(list(s.files), ["ガード", topic])
+            self.assertEqual(s.files["ガード"], raw)
+            self.assertEqual(load(base / "보상.req").expand(), s.expand())
+            self.assertEqual(inspect(s, False)["status"], "范围内未见违反")
+            self.assertTrue(assess(s, {"ガ1": 3}).env["지급"])
+            self.assertEqual(len(list(decisions(s, topic, "number", 1, set()))), 2)
+            trial = mutate(filename, kind="boundary", rules=[nfd("보상.결정")])
+            self.assertEqual(trial["counts"]["caught"], 1)
+            self.assertIn(nfd("ガ1") + " > 3", trial["results"][0]["trial"])
+            packet = base / "review.txt"
+            packet.write_text(pack(s, raw, lang="ko"), encoding="utf8")
+            self.assertEqual(load(packet).expand(), s.expand())
+            source = packet.read_text(encoding="utf8")
+            headers = source.replace("ガード.req", nfd("ガード.req")).replace(
+                "보상.req", nfd("보상.req")
+            )
+            packet.write_text(headers, encoding="utf8")
+            self.assertEqual(load(packet).expand(), s.expand())
+            packet.write_text(headers + "\n# module ガード.req\n" + raw, encoding="utf8")
+            with self.assertRaises(Invalid):
+                load(packet)
+            self.assertNotEqual(material_id(s, raw), material_id(s, normalize("NFC", raw)))
+            answers = {
+                "digest": material_id(s, raw),
+                "items": [dict(lines=[1], refs=[nfd("결정")], verdict="match", note=nfd("보상"))],
+            }
+            self.assertNotIn("결정", trace(s, raw, answers)["missingIds"])
+            answers["items"][0]["refs"].append("결정")
+            with self.assertRaises(Invalid):
+                trace(s, raw, answers)
+            profile = base / "ability.toml"
+            profile.write_text(
+                nfd("""topic = "보상"
+basis = "evidence"
+[decision.grant]
+actor = "engine"
+commit = "now"
+visible = ["ガ1"]
+output = "지급"
+source = "보상"
+"""),
+                encoding="utf8",
+            )
+            result = feasibility(s, profile)
+            self.assertEqual(result["result"], "pass")
+            self.assertEqual(result["checks"][0]["source"], nfd("보상"))
+            log = base / "sample.json"
+            record = dict(topic=nfd(topic), given={nfd("ガ1"): 3}, measured={nfd("지급"): True})
+            log.write_text(json.dumps([record]), encoding="utf8")
+            self.assertEqual(
+                coverage(filename, observations=log, grids=[nfd("ガ1=1")])["differences"], []
+            )
+            self.assertEqual(
+                command("ask", filename, nfd("ガ1=3"), "--lang", "ja", "--json").stdout,
+                command("ask", filename, "ガ1=3", "--lang", "zh").stdout,
+            )
+            record["given"]["ガ1"] = 3
+            log.write_text(json.dumps([record]), encoding="utf8")
+            with self.assertRaises(Invalid):
+                batch({topic: s}, log)
+            index.write_text(topic + "\n" + nfd(topic), encoding="utf8")
+            with self.assertRaises(Invalid):
+                catalogue(index)
+            (base / "MixedCase.req").write_text(raw, encoding="utf8")
+            with self.assertRaises(Invalid):
+                Spec("mixedcase", base)
+            duplicate = base / "ガード.req"
+            if not duplicate.exists():  # Some systems expose only one spelling.
+                duplicate.write_text(raw, encoding="utf8")
+                with self.assertRaises(Invalid):
+                    load(filename)
+
+    def test_declared_names_and_state_length(self):
+        for key in ["class", "None", "from", "pass", "if", "true", "K", "Ｄamage"]:
+            with self.subTest(key=key), self.assertRaises(Invalid):
+                Spec(
+                    "names",
+                    sources={"names": f'spec "Test"\ninput {key} : bool\noutput x : bool\n'},
+                )
+        for name in ["ガ" * 60, "보" * 60, "a" * 60, "后" * 60]:
+            source = f'spec "State"\nfact F "retain"\nstate {name} : bool init true\nrule R [F] next({name}) = {name}'
+            s = Spec("state", sources={"state": nfd(source)})
+            self.assertTrue(assess(s, {name: True}).env["后" + name])
+            with self.assertRaises(Invalid):
+                Spec("state", sources={"state": source.replace(name, name + "z")})
+
+    def test_enum_values_can_share_the_wording_of_system_statuses(self):
+        with tempfile.TemporaryDirectory() as d:
+            model = Spec(
+                "labels",
+                sources={
+                    "labels": """spec "Status"
+fact F "Echo the supplied status if enabled"
+enum 结果 = 不适用 | 未确定 | 完成
+input enabled : bool
+input supplied : 结果
+output answer : 结果
+applies A [F] answer when enabled
+rule R [F] when enabled then answer = supplied
+"""
+                },
+            )
+            path = Path(d) / "out.json"
+
+            def check(value, enabled, measured):
+                row = {
+                    "given": {"enabled": enabled, "supplied": value},
+                    "measured": {"answer": measured},
+                }
+                path.write_text(json.dumps([row]), encoding="utf8")
+                return batch({"labels": model}, path)
+
+            for value in ("不适用", "未确定"):
+                result = check(value, True, value)
+                self.assertFalse(result["differences"])
+                actual = result["rows"][0]["calculated"]["answer"]
+                self.assertEqual(actual, "结果." + value)
+                self.assertFalse(check(value, True, actual)["differences"])
+                self.assertTrue(check(value, True, "na")["differences"])
+                self.assertFalse(check(value, False, "na")["differences"])
+                self.assertTrue(check(value, False, value)["differences"])
+
+    def test_mixed_report_keeps_business_terms_and_displays_actual_difference(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = DIR / "ko" / "claim.req"
+            record = dict(
+                given={"남은시간": 0, "수령요청": True, "수령완료": False},
+                measured={nfd("next(수령완료)"): False},
+            )
+            log = Path(d) / "관측.json"
+            log.write_text(json.dumps([record]), encoding="utf8")
+            data = coverage(path, observations=log)
+            text = report("en", "coverage", data)
+            self.assertIn("next(수령완료)", text)
+            self.assertIn("Expected  true", text)
+            self.assertIn("Observed  false", text)
+            self.assertNotIn("后수령완료", text)
+            self.assertEqual(
+                command("finite", path, "--lang", "ko", "--json").stdout,
+                command("finite", path).stdout,
+            )
+            record["measured"]["next(수령완료)"] = True
+            log.write_text(json.dumps([record]), encoding="utf8")
+            with self.assertRaises(Invalid):
+                coverage(path, observations=log)

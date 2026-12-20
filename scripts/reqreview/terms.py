@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import keyword
 import re
 import unicodedata
 from dataclasses import dataclass
@@ -11,6 +12,22 @@ from functools import lru_cache
 BOOL = "判断"
 LITERAL = "(整数字面量)"
 SCALAR = "整数"
+DISPLAY_STATES = {"未确定", "不适用"}
+
+# Compose only modern Hangul syllables and voiced kana. Applying Unicode
+# normalization to the entire document would also fold unrelated identifiers
+# (e.g. the Kelvin sign into K), change quoted evidence and shift edit columns.
+DECOMPOSED = re.compile(
+    r"[\u3041-\u3096\u309d\u30a1-\u30fa\u30fd][\u3099\u309a]"
+    r"|[\u1100-\u1112][\u1161-\u1175][\u11a8-\u11c2]?"
+    r"|[\uac00-\ud7a3][\u11a8-\u11c2]"
+)
+
+
+def compose(text):
+    if text.isascii():
+        return text
+    return DECOMPOSED.sub(lambda m: unicodedata.normalize("NFC", m[0]), text)
 
 
 class Invalid(ValueError):
@@ -40,6 +57,11 @@ class Domain:
             need(value in ("是", "否"), f"判断只接受是或否，收到 {value}")
             return value == "是"
         if self.labels:
+            value = compose(value)
+            # A report qualifies only labels that would otherwise be confused
+            # with a missing answer. Accept these back as observation values.
+            if value.startswith(self.kind + ".") and value[len(self.kind) + 1 :] in DISPLAY_STATES:
+                value = value[len(self.kind) + 1 :]
             need(value in self.labels, f"{value} 不属于 {self.kind}")
             return self.labels.index(value)
         need(re.fullmatch("-?[0-9]+", value), "期望整数，收到 " + value)
@@ -53,7 +75,8 @@ class Domain:
         if self.kind == BOOL:
             return "是" if value else "否"
         if self.labels and 0 <= value < len(self.labels):
-            return self.labels[value]
+            label = self.labels[value]
+            return f"{self.kind}.{label}" if label in DISPLAY_STATES else label
         return value
 
     def numeric(self):
@@ -225,6 +248,7 @@ def ident(name):
         len(name) <= 60
         and IDENT.fullmatch(name)
         and name.isidentifier()
+        and not keyword.iskeyword(name)
         and unicodedata.normalize("NFKC", name) == name
         and name not in RESERVED
         and not name.startswith("__"),

@@ -1,4 +1,8 @@
-# Requirements review
+# Getting started with requirements review
+
+[中文](guide.zh.md)　·　[日本語](guide.ja.md)　·　[한국어](guide.ko.md)
+
+[Back to the English overview](../README.en.md) · [Reviewer reference](../assets/reader.en.md)
 
 Keep one authoritative specification. Write field names, units, descriptions and design intent in the language used by the project. For a new project use the language of the request unless directed otherwise. Explain findings in the user's preferred language. When they differ, quote original identifiers alongside translated explanations. Keep existing IDs and import names stable. Never silently rename fields to translate a report.
 
@@ -32,6 +36,8 @@ python scripts/review.py --lang en pack assets/languages/en/retry.req --source a
 ```
 
 At 2 seconds R1 denies the retry. At 3 it allows one. The [proposal](../assets/languages/en/conflict.req) adds R2, which allows an immediate retry after failure. Both rules apply at 0 seconds but require opposite outcomes. Ask which commitment should change. The [state example](../assets/languages/en/claim.req) checks a countdown and a single successful claim.
+
+The checker matches composed and decomposed spellings of voiced kana and modern Hangul in names. Duplicate names are errors. Quoted text, including email addresses, stays intact. Avoid reserved words such as `class` for fields. Use `playerClass` instead.
 
 ## How to write and review a specification
 

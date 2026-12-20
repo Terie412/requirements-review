@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .finite import accepts, assess
-from .terms import BOOL, Invalid, need
+from .terms import BOOL, Invalid, compose, need
 
 
 def read_json(path):
@@ -29,7 +29,7 @@ def read_json(path):
 
 
 def canonical(dom, value, *, observed=False):
-    if observed and value in ("不适用", "na"):
+    if observed and value in ("不适用", "na") and value not in dom.labels:
         return None
     if dom.kind == BOOL and type(value) is bool:
         return value
@@ -52,6 +52,14 @@ class Sample:
     matched: dict
 
 
+def field_keys(raw):
+    if not isinstance(raw, dict):
+        return raw
+    fields = {compose(k): v for k, v in raw.items()}
+    need(len(fields) == len(raw), "组合字符规范化后字段重复")
+    return fields
+
+
 def read_records(specs, path, *, require_measured):
     data = read_json(path)
     need(type(data) is list and data, "样本需为非空 JSON 数组")
@@ -62,9 +70,11 @@ def read_records(specs, path, *, require_measured):
         try:
             need(type(item) is dict, "样本必须是 JSON 对象")
             name = item.get("topic", next(iter(specs)) if len(specs) == 1 else None)
+            if isinstance(name, str):
+                name = compose(name)
             need(type(name) is str and name in specs, "请给出清单中的 topic，收到 " + str(name))
             s = specs[name]
-            raw = item.get("given")
+            raw = field_keys(item.get("given"))
             need(
                 type(raw) is dict and raw.keys() == s.sources.keys(),
                 f"{name} 的 given 要给全且只给输入和当前状态。应给 " + "、".join(s.sources),
@@ -75,7 +85,7 @@ def read_records(specs, path, *, require_measured):
                 need(accepts(s, env), f"{name} 输入不满足限定")
                 cache[key] = assess(s, env)
             p = cache[key]
-            raw = item.get("measured", {})
+            raw = field_keys(item.get("measured", {}))
             if type(raw) is dict and s.states:
                 names = {f"next({k})": "后" + k for k in s.states}
                 mapped = {names.get(k, k): v for k, v in raw.items()}

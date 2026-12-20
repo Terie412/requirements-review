@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from math import prod
 from pathlib import Path
@@ -22,7 +23,19 @@ from .syntax import (
     statements,
 )
 from .syntax import name as check_name
-from .terms import BOOL, FUN, MODULE_NAME, SCALAR, Domain, Invalid, Term, ident, need, parse_expr
+from .terms import (
+    BOOL,
+    FUN,
+    MODULE_NAME,
+    SCALAR,
+    Domain,
+    Invalid,
+    Term,
+    compose,
+    ident,
+    need,
+    parse_expr,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 SPEC = ROOT / "assets" / "examples"
@@ -83,10 +96,22 @@ class LocalFiles:
     def __init__(self, folder):
         self.folder = Path(folder).resolve()
         self.files = {}
+        self.spellings = None
 
     def read(self, key):
         if key not in self.files:
-            file = self.folder / (key + ".req")
+            # Use the real spelling, even on case-insensitive filesystems.
+            # Directory order must not decide which equivalent name wins.
+            if self.spellings is None:
+                self.spellings = {}
+                need(self.folder.is_dir(), "缺少本地规格 " + key)
+                for path in self.folder.iterdir():
+                    if path.suffix == ".req":
+                        self.spellings.setdefault(compose(path.stem), []).append(path)
+            matches = self.spellings.get(key, [])
+            need(matches, "缺少本地规格 " + key)
+            need(len(matches) == 1, "组合字符规范化后模块名重复 " + key)
+            file = matches[0]
             need(file.is_file() and file.resolve().parent == self.folder, "缺少本地规格 " + key)
             self.files[key] = file.read_text(encoding="utf-8-sig")
         return self.files[key]
@@ -95,12 +120,18 @@ class LocalFiles:
 def read_tree(name, folder=SPEC, sources=None):
     loaded = {}
     rows = []
+    if sources is not None:
+        normalized = {compose(key): body for key, body in sources.items()}
+        need(len(normalized) == len(sources), "组合字符规范化后模块名重复")
+        sources = normalized
     if sources is None and not isinstance(folder, LocalFiles):
         folder = LocalFiles(folder)
 
     def visit(n, path):
         need(
-            re.fullmatch(MODULE_NAME, n) and n.isidentifier(),
+            re.fullmatch(MODULE_NAME, n)
+            and n.isidentifier()
+            and unicodedata.normalize("NFKC", n) == n,
             "模块名须以小写英文字母、汉字、假名或韩文音节开头，可接数字与下划线",
         )
         need(n not in path, "模块循环引用 " + " → ".join(path + [n]))
@@ -125,12 +156,13 @@ def read_tree(name, folder=SPEC, sources=None):
         loaded[n] = raw
         rows.extend(local)
 
-    visit(name, [])
+    visit(compose(name), [])
     return loaded, rows
 
 
 class Spec:
     def __init__(self, name, folder=SPEC, sources=None):
+        name = compose(name)
         self.name = name
         self.files, self.raw_rows = read_tree(name, folder, sources)
         self.rows = expand_rows(self.raw_rows)
@@ -175,8 +207,10 @@ class Spec:
             self.used.update(refs)
             return refs
 
-        def declare(key, d, where):
-            ident(key)
+        def declare(key, d, where, *, successor=False):
+            # The extra internal prefix is not part of the user's 60-character name.
+            if not successor:
+                ident(key)
             need(
                 key not in self.named and key not in self.domains and key not in symbols,
                 "变量重复或与枚举选项重名 " + key,
@@ -359,7 +393,7 @@ class Spec:
                 if mode == "状态":
                     self.states[key] = dom
                     self.initial[key] = literal(dom, init)
-                    declare("后" + key, dom, row)
+                    declare("后" + key, dom, row, successor=True)
                     self.outputs["后" + key] = dom
             self.sources = {**self.states, **self.inputs}
             self.by_output = {key: [] for key in self.outputs}

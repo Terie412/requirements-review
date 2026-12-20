@@ -16,7 +16,7 @@ from .reach import first_difference
 from .regression import contracts, evaluate_obligations, freeze
 from .review import inspect, textmap
 from .spec import Spec
-from .terms import BOOL, Invalid, need
+from .terms import BOOL, Invalid, compose, need
 
 LABEL = {
     "caught": "本专题拦住",
@@ -75,7 +75,11 @@ class Edit:
         )
 
 
-SYMBOLS = re.compile(r"=>|->|[<>]=?|[!=]=|&&|\|\||(?<![\w@$])(?:[0-9]+|true|false)(?![\w@$])")
+# Combining kana marks are part of the raw identifier even though \w excludes
+# them. Keep physical offsets so edits never touch digits embedded in a name.
+SYMBOLS = re.compile(
+    r"=>|->|[<>]=?|[!=]=|&&|\|\||(?<![\w@$\u3099\u309a])(?:[0-9]+|true|false)(?![\w@$\u3099\u309a])"
+)
 
 
 def replacements(text, step):
@@ -316,10 +320,11 @@ def mutate(file, *, index=None, kind="all", step=1, rules=(), limit=40, offset=0
     for s in users.values():
         for module, raw in s.files.items():
             need(definitions.setdefault(module, raw) == raw, f"{module}.req 的正文不一致")
-    edits = list(plan(focus, users, include, kind, step, set(rules)))
+    rules = {compose(k) for k in rules}
+    edits = list(plan(focus, users, include, kind, step, rules))
     if rules:
         ids = {name for edit, _ in edits for k in edit.ids for name in (k, edit.module + "." + k)}
-        need(set(rules) <= ids, "找不到可试改的条款 " + "、".join(sorted(set(rules) - ids)))
+        need(rules <= ids, "找不到可试改的条款 " + "、".join(sorted(rules - ids)))
     need(offset <= len(edits), "起始位置超出试改清单")
     baseline = {}
     rows = []

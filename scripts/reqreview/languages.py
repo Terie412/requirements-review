@@ -97,6 +97,12 @@ LABELS = {
     "domain": "Input combinations|入力の組み合わせ|입력 조합",
     "scope": "One step only|単一ステップのみ|한 단계만 확인",
     "scopeHint": "Check whether zero is allowed|ゼロを許すか確認|0 허용 여부 확인",
+    "measured": "Observed|実測値|관측값",
+    "expected": "Expected|期待値|기댓값",
+    "row": "Record|記録|기록",
+    "scenario": "Scenario|具体例|사례",
+    "changedClauses": "Changed clauses|変更された条項|변경된 조항",
+    "changedContracts": "Changed constraints or commitments|制約・保証・事例の変更|제약과 보장 조건의 변경",
     "range": "Check declared bounds|宣言範囲を確認|선언한 범위 확인",
     "unit": "Check units|単位を確認|단위 확인",
     "untested": "No acceptance check found|受け入れ条件なし|인수 조건 없음",
@@ -273,6 +279,9 @@ def report(lang, mode, data, spec=None):
         return "\n".join(lines)
     if mode == "diff":
         lines.append(data["old"] + " → " + data["new"])
+        for key, label in (("changes", "changedClauses"), ("obligations", "changedContracts")):
+            if data.get(key):
+                title(label, ", ".join(data[key]))
         for row in data["results"]:
             lines.append(field(row["field"]) + "  " + t(row["status"]))
             if "input" in row:
@@ -325,7 +334,7 @@ def report(lang, mode, data, spec=None):
         if data.get("readings"):
             title(data["readings"]["status"], fmt(data["readings"]["notRuledOut"]))
         for k, r in (data.get("relation") or {}).get("results", {}).items():
-            title(k, fmt(r["input"]) + " → " + fmt(r["yes"]))
+            title(k, fmt(r["input"]) + " → [" + ", ".join(r["yes"]) + "]")
         for r in data.get("effects", []):
             lines.append(r["id"] + "  " + t(r["status"]))
     elif mode in ("change", "impact"):
@@ -365,6 +374,7 @@ def report(lang, mode, data, spec=None):
                     + fmt(w.get("after"))
                 )
     elif mode == "coverage":
+        successors = {}
         for domain in [data, data.get("sampling")]:
             if not domain:
                 continue
@@ -374,25 +384,51 @@ def report(lang, mode, data, spec=None):
                 if v["feasible"] or v["unknown"]:
                     title(k, f"{v['covered']} / {v['feasible']}  {t('unknown')} {v['unknown']}")
         for topic in data["topics"]:
+            successors[topic["id"]] = {
+                g["field"]: "next(" + g["field"][1:] + ")"
+                for g in topic.get("goals", [])
+                if g["category"] == "successors"
+            }
             for g in [g for g in topic.get("goals", []) if g["status"] == "missing"][:3]:
-                title("gap", topic["id"] + "  " + g["field"] + "  " + fmt(g.get("input", {})))
+                key = successors[topic["id"]].get(g["field"], g["field"])
+                title("gap", topic["id"] + "  " + key + "  " + fmt(g.get("input", {})))
         if data["differences"]:
             title("observed", len(data["differences"]))
+            for item in data["differences"][:3]:
+                key = successors.get(item["topic"], {}).get(item["field"], item["field"])
+                title("row", f"{item['row']}  {item['topic']}  {key}  " + fmt(item["given"]))
+                title("expected", fmt(item["expected"]))
+                title("measured", fmt(item["measured"]))
     elif mode == "audit":
+        for label, ids in [
+            ("assumptions", [f["id"] for f in data["facts"] if f["kind"] == "假设"]),
+            ("unlinked", [f["id"] for f in data["facts"] if not f["linked"]]),
+        ]:
+            if ids:
+                title(label, ", ".join(ids))
+        if spec:
+            for r in spec.rules.values():
+                if r.question:
+                    lines.append(r.key + "  " + r.question)
+            for k, choice in spec.choices.items():
+                lines.append(k + "  " + choice["question"])
         for row in data["fields"]:
             for h in row["hints"]:
                 title("unit" if h.startswith("名称") else "untested", row["name"])
         for row in data["wideRanges"]:
             title("range", row["field"] + "  " + fmt(row["declared"]))
         for row in data["scopeQuestions"]:
-            title("scopeHint", fmt(row["input"]))
+            title("scopeHint", row["field"] + "  " + row["phrase"] + "  " + fmt(row["input"]))
         trace = data["trace"]
         if trace:
             for key in ("missingLines", "missingIds", "findings"):
                 if trace[key]:
                     title(key, fmt(trace[key]))
             for i in trace["findings"]:
-                lines.append(trace["items"][i - 1]["note"])
+                item = trace["items"][i - 1]
+                lines.append(item["note"])
+                if item.get("scenario"):
+                    title("scenario", item["scenario"])
     elif mode == "feasible":
         if data["conditional"]:
             title("conditional")
@@ -400,9 +436,10 @@ def report(lang, mode, data, spec=None):
         def explain(row):
             title(row["kind"], str(row.get("id", "")) + "  " + t(row["result"]))
             for w in row.get("worlds", []):
-                lines.append(
-                    "  " + fmt(w["input"]) + " → " + fmt(w.get("answer", w.get("allowed")))
+                allowed = (
+                    "[" + ", ".join(w["allowed"]) + "]" if "allowed" in w else fmt(w.get("answer"))
                 )
+                lines.append("  " + fmt(w["input"]) + " → " + allowed)
             for k in (
                 "target",
                 "earliest",
@@ -450,6 +487,9 @@ def localized_error(lang, message):
         "未声明的词 ": "Unknown identifier|未宣言の名前|선언되지 않은 이름",
         "未声明结论 ": "Unknown output|未宣言の出力|선언되지 않은 출력",
         "名称不可用 ": "Invalid identifier|使用できない名前|사용할 수 없는 이름",
+        "名称与 DSL 保留字冲突 ": "Reserved DSL word|DSL の予約語|DSL 예약어",
+        "组合字符规范化后模块名重复": "Duplicate module after character composition|合成後にモジュール名が重複しています|문자 조합 후 모듈 이름 중복",
+        "组合字符规范化后字段重复": "Duplicate field after character composition|合成後に項目名が重複しています|문자 조합 후 필드 이름 중복",
         "未声明依据 ": "Unknown source ID|未宣言の根拠 ID|선언되지 않은 근거 ID",
         "文件不存在 ": "File not found|ファイルがありません|파일을 찾을 수 없음",
         "缺少本地规格 ": "Missing module|モジュールがありません|모듈 없음",

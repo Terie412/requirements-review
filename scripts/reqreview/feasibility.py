@@ -20,11 +20,21 @@ from .decisions import (
 )
 from .logic import Logic, Unknown
 from .review import inspect
-from .terms import Invalid, need
+from .terms import Invalid, compose, need
 
 GROUPS = ("decision", "signal", "clock", "device", "platform", "path", "target")
 SINGLE = ("strategy", "project", "fleet", "history")
 LABEL = {PASS: "符合", BLOCK: "受阻", UNKNOWN: "未知"}
+
+
+def compose_refs(row, *keys):
+    """Normalize DSL references only. Leave evidence, prose and vendor IDs alone."""
+    for key in keys:
+        value = row.get(key)
+        if isinstance(value, str):
+            row[key] = compose(value)
+        elif isinstance(value, list):
+            row[key] = [compose(k) if isinstance(k, str) else k for k in value]
 
 
 def read_profile(s, profile, catalogs):
@@ -40,6 +50,7 @@ def read_profile(s, profile, catalogs):
         need(basis in ("hypothesis", "evidence"), "basis 仅接受 hypothesis 或 evidence")
         material.append(dict(file=str(file), basis=basis, digest=hashlib.sha256(raw).hexdigest()))
         if n == 0:
+            compose_refs(part, "topic")
             need(part.pop("topic", None) == s.name, "profile 的 topic 必须与本次规格模块名一致")
         fields(part, " ".join((*GROUPS, *SINGLE, "bench")), str(file))
         for key, value in part.items():
@@ -58,6 +69,15 @@ def read_profile(s, profile, catalogs):
                         f"{key}.{name} 重复或不是表",
                     )
                     rows[name] = row
+    for row in data.get("decision", {}).values():
+        compose_refs(row, "output", "visible")
+        if isinstance(row.get("precision"), dict):
+            compose_refs(row["precision"], "unit")
+    compose_refs(data.get("strategy", {}), "safe", "controls")
+    compose_refs(data.get("history", {}), "unit")
+    for section in ("clock", "signal"):
+        for row in data.get(section, {}).values():
+            compose_refs(row, "unit")
     need(
         any(data.get(k) for k in ("fleet", "decision", "signal", "strategy")),
         "未指定任何决策、时限、策略或终端评审范围",

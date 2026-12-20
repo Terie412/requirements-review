@@ -13,7 +13,9 @@ python scripts/review.py --lang zh check assets/languages/ja/retry.req
 
 `--lang` 取 `zh`、`en`、`ja`、`ko`，可写在命令前后。默认中文。选项决定简报和审查包读法，规格里的标识符、原文、规则与材料编号保持不变。英文、日文和韩文生成简报，详细证据用 `--json` 查看。机器接口 `--json`、`batch`、内部诊断和系统报错保留既有字段、代码或原文，部分文字为中文。程序自动化不要依赖本地化简报。
 
-观测中可用 `next(字段)` 指定后继，用 `na` 表示不适用。JSON 判断直接用 `true` 和 `false`。独立复核记录的 `verdict` 也支持固定代码 `match`、`missing`、`unsupported`、`mismatch`、`decision`、`context`。说明和反例随复核者语言。原文范围与单位的审计提示按四种语言的常见说法启发式识别，不会自动变成业务约束。
+观测中可用 `next(字段)` 指定后继，用 `na` 表示不适用。JSON 判断直接用 `true` 和 `false`。如果枚举本身有“不适用”这一项，观测中可用 `"不适用"` 或 `"结果.不适用"` 表示业务值，用 `"na"` 表示该字段在当前条件下不适用。这里的 `结果` 指枚举类型名。独立复核记录的 `verdict` 也支持固定代码 `match`、`missing`、`unsupported`、`mismatch`、`decision`、`context`。说明和反例随复核者语言。原文范围与单位的审计提示按四种语言的常见说法启发式识别，不会自动变成业务约束。
+
+例如，可用 `python scripts/review.py --lang en ask assets/languages/ja/retry.req 経過時間=3 付与できた=false --json` 取得与中文模式相同的机器结果。跨平台转移时，文件名、字段名和枚举值支持日文浊音与现代韩文音节的组合和分解形式。复核包里的原文不做转换，原文变更后需重新核对材料编号。
 
 ## 运行环境
 
@@ -70,7 +72,7 @@ python scripts/review.py regress fees fees_v2 --strict
 - `check --fast` 跳过定向边界抽样和性质生成，保留精确检查。`--depth` 默认 6，可取 0 至 100，仅影响有界求解。`--samples` 默认 80，可取 1 至 10000，控制每种抽样的预算。`--seed` 默认为 27。缩减、过滤、重复探测可能改变实际运行次数。
 - `impact` 未给 `--index` 时，内置短名使用示例清单，实际文件使用其所在目录的 current.list。清单中的规格从清单所在目录读取。若两处有同名模块，正文须一致。外部项目绝不默认借用示例清单。
 - `diff` 与 `regress` 要求同名同域的输入与状态、相同初态。候选集合需分开核对。回归若遇到旧承诺所依赖字段消失、数据类型变化或编号被挪用，先处理映射。回归检查使用各版本自身的限定，范围改变会单列，不能凭剩余输入都通过就认为等价。
-- `check`、`impact`、`diff`、`regress`、`change`、`mutate`、`coverage`、`feasible` 和 `audit` 支持 `--json`。`feasible` 的专用字段见下节。检查完整性时关注 `status`、`issues`、`questions`、`assumptions`、`readings`、`temporal`、`effects`。有状态时 `smt.issues` 可能包含从起点走不到的状态，先查看 `temporal.failures` 和有界路径。
+- `ask`、`finite`、`check`、`impact`、`diff`、`regress`、`change`、`mutate`、`coverage`、`feasible` 和 `audit` 支持 `--json`。`feasible` 的专用字段见下节。检查完整性时关注 `status`、`issues`、`questions`、`assumptions`、`readings`、`temporal`、`effects`。有状态时 `smt.issues` 可能包含从起点走不到的状态，先查看 `temporal.failures` 和有界路径。
 
 ## 技术可行性与采样边界
 

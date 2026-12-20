@@ -1,12 +1,12 @@
 # requirements-review · 需求评审
 
-[中文](references/dsl.md)　·　[English](references/guide.en.md)　·　[日本語](references/guide.ja.md)　·　[한국어](references/guide.ko.md)
+[English](README.en.md)　·　[日本語](README.ja.md)　·　[한국어](README.ko.md)
 
 策划说“真实伤害以后穿透所有护盾”。战斗组知道要调整特殊护盾，可谁会提醒他们，新手教学最后一步恰好要求玩家用盾挡住真实伤害？
 
 这个 Codex Skill 把自然语言需求整理成能检查的 `.req` 规格。DSL 使用英文关键字和常用运算符，业务名称与说明沿用策划的原话。它帮团队在写代码前发现冲突、遗漏和意外变化，给出能复现问题的输入、操作过程和需要人决定的取舍。检查器只读规格和显式提供的能力资料、样本，与游戏引擎、战斗框架和业务代码无关。
 
-**[Skill 入口](SKILL.md) · [完整评审案例](references/walkthrough.md) · [DSL 语法](references/dsl.md) · [分析方法](references/methods.md) · [技术可行性](references/feasibility.md) · [多终端](references/targets.md) · [命令手册](references/cli.md)**
+**[快速入门](references/guide.zh.md) · [Skill 入口](SKILL.md) · [完整评审案例](references/walkthrough.md) · [DSL 语法](references/dsl.md) · [分析方法](references/methods.md) · [技术可行性](references/feasibility.md) · [多终端](references/targets.md) · [命令手册](references/cli.md)**
 
 ## 四种语言共用同一套 DSL
 
@@ -19,7 +19,7 @@
 | 日本語 | `rule R1 [F1] リトライ可能 = !付与できた && 経過時間 >= 3` | [再試行](assets/languages/ja/retry.req) |
 | 한국어 | `rule R1 [F1] 재시도가능 = !지급성공 && 경과시간 >= 3` | [재시도](assets/languages/ko/retry.req) |
 
-可用 `python scripts/review.py --lang ja check assets/languages/ja/conflict.req` 查看日语冲突报告。报告与业务语言可以不同，项目只维护一份规格。详见[命令手册](references/cli.md)。
+运行 `python scripts/review.py --lang zh check assets/languages/zh/conflict.req` 可查看“失败后立刻重试”和“至少等三秒”在哪里冲突。切换报告语言只需改 `--lang`，项目只维护一份规格。详见[命令手册](references/cli.md)。
 
 ## 从一句话到下一版需求
 
@@ -82,7 +82,7 @@ python scripts/review.py regress after_hit change
 | `diff after_hit change` | 九项结果里有八项能举出变化的输入，统计伤害保持不变 |
 | `regress after_hit change` | 旧例 E2、E3 不再满足。有免死保护就不会倒下的保证依然成立 |
 
-带文件扩展名的参数指向自己的项目，例如 `python scripts/review.py check specs/claim.req`。不带扩展名的短名调用 [内置示例](assets/examples)。示例故意包含反例、待定项和正确对照。
+检查自己的项目时，传入 `.req` 文件路径。可以先用随附的文件试一次，例如 `python scripts/review.py check assets/languages/zh/claim.req`。不带扩展名的短名调用 [内置示例](assets/examples)。示例故意包含反例、待定项和正确对照。
 
 ## 这条需求写清楚了，每台设备都能做到吗？
 

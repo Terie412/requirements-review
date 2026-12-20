@@ -15,7 +15,7 @@ from reqreview.finite import accepts, assess, exhaustive
 from reqreview.languages import LANGS, localized_error, report, tr
 from reqreview.packet import example_name, load, pack
 from reqreview.spec import SPEC, Spec
-from reqreview.terms import Invalid, need
+from reqreview.terms import Invalid, compose, need
 
 ROOT = Path(__file__).resolve().parents[1]
 if (ROOT / ".deps").is_dir():
@@ -123,6 +123,8 @@ def arguments(argv=None):
             )
             p.add_argument("--out", type=Path, help="新 .txt 文件，已有文件不会覆盖")
         if name in (
+            "ask",
+            "finite",
             "check",
             "impact",
             "regress",
@@ -169,7 +171,7 @@ def arguments(argv=None):
 def single(s, pairs):
     env = {}
     for pair in pairs:
-        k, sep, value = pair.partition("=")
+        k, sep, value = compose(pair).partition("=")
         need(sep and k in s.sources and k not in env, "输入不存在、重复或格式错误 " + k)
         if s.sources[k].kind == "判断":
             value = {"true": "是", "false": "否"}.get(value, value)
@@ -341,11 +343,11 @@ def main(argv=None):
         export(s, a)
     elif a.mode == "ask":
         data = single(s, a.givens)
-        print(render(data) if a.lang == "zh" else report(a.lang, a.mode, data, s))
+        print(render(data) if a.json or a.lang == "zh" else report(a.lang, a.mode, data, s))
     elif a.mode == "finite":
         result = exhaustive(s)
         result["scope"] = "仅检查合法单步输入。未验证候选集合、影响关系、统一口径或历史可达性。"
-        print(render(result) if a.lang == "zh" else report(a.lang, a.mode, result, s))
+        print(render(result) if a.json or a.lang == "zh" else report(a.lang, a.mode, result, s))
         if "skipped" in result:
             return 2
     elif a.mode == "validate":

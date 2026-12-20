@@ -1,0 +1,139 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="572" viewBox="0 0 720 572"
+     role="img" aria-labelledby="title description" xml:lang="en">
+  <title id="title">From a request to an approved specification</title>
+  <desc id="description">A designer proposes a change. AI drafts clauses and a separate review checks them against the request. Merge into a copy of V1 for review. The owner can send V2 back for clarification or approve an update.</desc>
+  <style>
+    svg {
+      color-scheme: light dark;
+      --paper: #f7f9fc;
+      --card: #ffffff;
+      --border: #cbd5e1;
+      --ink: #192b43;
+      --icon: #526b89;
+      --line: #73849b;
+      --review: #eaf1ff;
+      --blue: #2659bb;
+      --store: #e9f8f3;
+      --green: #087358;
+      --amber: #965309;
+    }
+    @media (prefers-color-scheme: dark) {
+      svg {
+        --paper: #101720;
+        --card: #192431;
+        --border: #405064;
+        --ink: #ecf1f7;
+        --icon: #abc0d9;
+        --line: #8297b1;
+        --review: #182e50;
+        --blue: #8bbaff;
+        --store: #10362f;
+        --green: #6cd9b7;
+        --amber: #f2b667;
+      }
+    }
+    text {
+      font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+      font-size: 19px;
+      font-weight: 500;
+      fill: var(--ink);
+    }
+    .node { fill: var(--card); stroke: var(--border); stroke-width: 1.4 }
+    .icon, .line {
+      fill: none;
+      stroke: var(--icon);
+      stroke-width: 1.9;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .line { stroke: var(--line); stroke-width: 2 }
+    .label { font-size: 17px; font-weight: 600; text-anchor: middle }
+    .focus { fill: var(--review); stroke: var(--blue) }
+    .focus-icon { stroke: var(--blue) }
+    .focus-text { fill: var(--blue); font-weight: 600 }
+    .library { fill: var(--store); stroke: var(--green) }
+    .approve { stroke: var(--green) }
+    .approve-text { fill: var(--green) }
+    .return { stroke: var(--amber) }
+    .return-text { fill: var(--amber) }
+  </style>
+
+  <rect x="1" y="1" width="718" height="570" rx="18" fill="var(--paper)"/>
+
+  <!-- The five vertical arrows share one axis. -->
+  <g class="line">
+    <path d="M360 81v29m-5-5 5 5 5-5"/>
+    <path d="M360 175v29m-5-5 5 5 5-5"/>
+    <path d="M360 269v29m-5-5 5 5 5-5"/>
+    <path d="M360 363v29m-5-5 5 5 5-5"/>
+    <path d="M360 457v29m-5-5 5 5 5-5"/>
+  </g>
+
+  <!-- Read V1 from the library. Only approved changes write back. -->
+  <path class="line" d="M160 333h35m-5-5 5 5-5 5"/>
+  <path class="line approve" d="M200 521H106Q90 521 90 505V383m-5 5 5-5 5 5"/>
+  <path class="line return" d="M520 521H614Q630 521 630 505V161Q630 145 614 145H525m5-5-5 5 5 5"/>
+  <rect x="16" y="429" width="148" height="36" fill="var(--paper)"/>
+  <text class="label approve-text" x="90" y="453">Approved</text>
+  <rect x="560" y="315" width="140" height="36" fill="var(--paper)"/>
+  <text class="label return-text" x="630" y="339">Clarify</text>
+
+  <g transform="translate(20 289)">
+    <rect class="node library" width="140" height="88" rx="12"/>
+    <g class="icon approve" transform="translate(58 13)">
+      <ellipse cx="12" cy="5" rx="10" ry="4"/>
+      <path d="M2 5v14c0 5.3 20 5.3 20 0V5M2 12c0 5.3 20 5.3 20 0"/>
+    </g>
+    <text class="label approve-text" x="70" y="66">Current spec</text>
+  </g>
+
+  <g transform="translate(200 21)">
+    <rect class="node" width="320" height="60" rx="11"/>
+    <g class="icon" transform="translate(23 18)">
+      <path d="M5 2h14q3 0 3 3v11q0 3-3 3H10l-6 4v-4q-2 0-2-3V5q0-3 3-3Z"/>
+      <path d="M7 8h10M7 13h6"/>
+    </g>
+    <text x="66" y="37">Describe the change</text>
+  </g>
+  <g transform="translate(200 115)">
+    <rect class="node" width="320" height="60" rx="11"/>
+    <g class="icon" transform="translate(23 18)">
+      <path d="M13 3H5q-2 0-2 2v15q0 2 2 2h14q2 0 2-2v-7"/>
+      <path d="M19 2l3 3-11 11-4 1 1-4ZM16 5l3 3"/>
+    </g>
+    <text x="66" y="37">AI drafts the clauses</text>
+  </g>
+  <g transform="translate(200 209)">
+    <rect class="node" width="320" height="60" rx="11"/>
+    <g class="icon" transform="translate(23 18)">
+      <path d="M12 6Q8 2 1 4v15q7-2 11 2 4-4 11-2V4q-7-2-11 2Zm0 0v15"/>
+      <path d="m15 11 2 2 3.5-4"/>
+    </g>
+    <text x="66" y="37">Independent AI review</text>
+  </g>
+  <g transform="translate(200 303)">
+    <rect class="node" width="320" height="60" rx="11"/>
+    <g class="icon" transform="translate(23 18)">
+      <circle cx="4" cy="4" r="2.5"/>
+      <circle cx="20" cy="4" r="2.5"/>
+      <path d="M4 7q0 4 4 5t4 5v5m8-15q0 4-4 5t-4 5m-4 1 4 4 4-4"/>
+    </g>
+    <text x="66" y="37">Merge into a copy of V1</text>
+  </g>
+  <g transform="translate(200 397)">
+    <rect class="node focus" width="320" height="60" rx="11"/>
+    <g class="icon focus-icon" transform="translate(23 18)">
+      <circle cx="10" cy="10" r="8.5"/>
+      <path d="m16 16 6 6M6 10l3 3 5-6"/>
+    </g>
+    <text class="focus-text" x="66" y="37">Review the proposed V2</text>
+  </g>
+  <g transform="translate(200 491)">
+    <rect class="node" width="320" height="60" rx="11"/>
+    <g class="icon" transform="translate(23 18)">
+      <circle cx="9" cy="7" r="4.5"/>
+      <path d="M1 21a8 8 0 0 1 13-6m1 4 3 3 5-6"/>
+    </g>
+    <text x="66" y="37">The owner decides</text>
+  </g>
+</svg>

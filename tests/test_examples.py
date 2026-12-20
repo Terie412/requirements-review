@@ -2,6 +2,7 @@
 
 import re
 import unittest
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -14,8 +15,40 @@ from .test_language import model, physical, result
 
 
 class Documentation(unittest.TestCase):
+    def test_switch_language_within_the_same_document(self):
+        languages = {"zh": "中文", "en": "English", "ja": "日本語", "ko": "한국어"}
+        for lang in languages:
+            suffix = "" if lang == "zh" else "." + lang
+            home = "README" + suffix + ".md"
+            guide = f"references/guide.{lang}.md"
+            for filename, is_home in [(home, True), (guide, False)]:
+                with self.subTest(doc=filename):
+                    text = (ROOT / filename).read_text(encoding="utf8")
+                    nav = text.split("\n\n", 2)[1]
+                    entries = re.findall(r"\[([^]]+)\]\(([^)]+)\)", nav)
+                    expected = []
+                    for other, label in languages.items():
+                        if other == lang:
+                            continue
+                        overview = "README.md" if other == "zh" else f"README.{other}.md"
+                        expected.append((label, overview if is_home else f"guide.{other}.md"))
+                    self.assertCountEqual(entries, expected)
+                    self.assertNotIn(languages[lang], nav)
+                    self.assertIn("](" + (guide if is_home else "../" + home) + ")", text)
+            svg = f"assets/review-flow{suffix}.svg"
+            self.assertIn(f'src="{svg}"', (ROOT / home).read_text(encoding="utf8"))
+            image = ET.parse(ROOT / svg).getroot()
+            self.assertEqual(
+                image.get("{http://www.w3.org/XML/1998/namespace}lang").split("-")[0], lang
+            )
+            self.assertEqual(len(image.findall(".//{http://www.w3.org/2000/svg}text")), 9)
+
     def test_links_and_examples(self):
-        for doc in [ROOT / "SKILL.md", ROOT / "README.md", *(ROOT / "references").glob("*.md")]:
+        for doc in [
+            ROOT / "SKILL.md",
+            *ROOT.glob("README*.md"),
+            *(ROOT / "references").glob("*.md"),
+        ]:
             text = doc.read_text(encoding="utf8")
             for link in re.findall(r"\]\(([^)]+)\)", text):
                 if link.startswith(("https://", "#")):

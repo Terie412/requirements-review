@@ -15,7 +15,7 @@ from .packet import topics
 from .questions import set_expr
 from .reach import Reachable
 from .review import textmap
-from .terms import BOOL, Invalid, Term, need
+from .terms import BOOL, Invalid, Term, compose, need
 
 YES = Term("val", BOOL, value=True)
 COUNTS = ("fields", "successors", "boolean", "conditions", "boundaries", "tiers", "transitions")
@@ -428,7 +428,7 @@ def sampling_view(specs, logs, imports, grids):
     need(not s.states and not s.choices and not s.choice_name, "网格视图限确定的单步规格")
     constraints = {}
     for raw in grids:
-        match = re.fullmatch(r"(\w+)=([0-9]{1,18})(?:@([0-9]{1,18}))?", raw)
+        match = re.fullmatch(r"(\w+)=([0-9]{1,18})(?:@([0-9]{1,18}))?", compose(raw))
         need(match, "--grid 应为 输入名=步长 或 输入名=步长@余数")
         field, step, offset = match[1], int(match[2]), int(match[3] or 0)
         need(
