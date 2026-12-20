@@ -119,3 +119,7 @@ The audit uses a sample review record to find an omitted requirement. Coverage e
 - Mutation tests probe the strength of the checks. Coverage distinguishes fields, conditions, boundaries, tiers and transitions. Without logs it describes specification examples only.
 
 A check can miss an omission shared by the request and the specification. A passing result applies only to the declared scope. An example of [two drafting errors found by independent review](references/cross-review.md) is available in Chinese.
+
+## License
+
+This project uses the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE). Eligible third parties may use, modify, redistribute and sell the work. Section 2 excludes Anthropic and the other parties it identifies. Redistributions must retain the copyright notice, permission notice and Section 2 restrictions.

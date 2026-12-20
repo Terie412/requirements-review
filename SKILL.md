@@ -1,5 +1,6 @@
 ---
 name: requirements-review
+license: LicenseRef-MITNC-1.0
 description: 评审需求，转写独立于实现的 .req 规格，核对原意、冲突、遗漏、边界、技术可行性、多终端、覆盖和回归。Review requirements, write engine-independent DSL specs, find contradictions, omissions, boundary cases, feasibility issues and regressions. 要件レビュー、仕様化、矛盾・漏れ・境界・実現可能性の検査。요구사항 검토, 명세 작성, 모순·누락·경계·기술적 실현 가능성·회귀 검증。适用于产品和游戏，单纯代码排错时不用。
 ---
 
