@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="720" height="572" viewBox="0 0 720 572"
      role="img" aria-labelledby="title description" xml:lang="en">
   <title id="title">From a request to an approved specification</title>
-  <desc id="description">A designer proposes a change. AI drafts clauses and a separate review checks them against the request. Merge into a copy of V1 for review. The owner can send V2 back for clarification or approve an update.</desc>
+  <desc id="description">A game designer proposes a change. AI drafts clauses and a separate review checks them against the request. Merge into a copy of V1 for review. The owner can send V2 back for clarification or approve an update.</desc>
   <style>
     svg {
       color-scheme: light dark;
@@ -93,7 +93,7 @@
       <path d="M5 2h14q3 0 3 3v11q0 3-3 3H10l-6 4v-4q-2 0-2-3V5q0-3 3-3Z"/>
       <path d="M7 8h10M7 13h6"/>
     </g>
-    <text x="66" y="37">Describe the change</text>
+    <text x="66" y="37">Game designer’s proposal</text>
   </g>
   <g transform="translate(200 115)">
     <rect class="node" width="320" height="60" rx="11"/>

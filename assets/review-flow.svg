@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="720" height="572" viewBox="0 0 720 572"
      role="img" aria-labelledby="title description" xml:lang="zh-CN">
   <title id="title">从一句话到下一版需求</title>
-  <desc id="description">策划描述改动，AI 转写并独立复核。候选条款在现行规格 V1 的副本中合并为 V2。评审后由负责人裁决，需要澄清时返回转写，批准后更新现行规格库。</desc>
+  <desc id="description">游戏设计者用自然语言描述改动，AI 转写并独立复核。候选条款在现行规格 V1 的副本中合并为 V2。评审后由负责人裁决，需要澄清时返回转写，批准后更新现行规格库。</desc>
   <style>
     svg {
       color-scheme: light dark;
@@ -93,7 +93,7 @@
       <path d="M5 2h14q3 0 3 3v11q0 3-3 3H10l-6 4v-4q-2 0-2-3V5q0-3 3-3Z"/>
       <path d="M7 8h10M7 13h6"/>
     </g>
-    <text x="66" y="37">策划用自然语言描述改动</text>
+    <text x="66" y="37">游戏设计者描述改动</text>
   </g>
   <g transform="translate(200 115)">
     <rect class="node" width="320" height="60" rx="11"/>

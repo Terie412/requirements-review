@@ -2,7 +2,7 @@
 
 [中文](README.md)　·　[日本語](README.ja.md)　·　[한국어](README.ko.md)
 
-A designer asks for true damage to bypass every shield. The combat team knows which shields will change. Who remembers that the last step of the tutorial asks new players to block true damage with a shield?
+A game designer asks for true damage to bypass every shield. The combat team knows which shields will change. Who remembers that the last step of the tutorial asks new players to block true damage with a shield?
 
 This Codex Skill turns requests into `.req` specifications. Reviewers can see which rules conflict, which cases are missing and who would see a different result. The checker shows the inputs or sequence of actions that reproduce a problem. It works with the specification and any device profiles or observations you supply, independently of the game engine and application code.
 
@@ -26,7 +26,7 @@ Run `python scripts/review.py --lang en check assets/languages/en/conflict.req` 
 ## How a request becomes an approved change
 
 <p align="center">
-  <img src="assets/review-flow.en.svg" width="720" alt="A designer proposes a change. AI drafts clauses and a separate review checks them against the request. Merge into a copy of V1 for review. The owner can send V2 back for clarification or approve an update.">
+  <img src="assets/review-flow.en.svg" width="720" alt="A game designer proposes a change. AI drafts clauses and a separate review checks them against the request. Merge into a copy of V1 for review. The owner can send V2 back for clarification or approve an update.">
 </p>
 
 Review the proposal for internal consistency, changes in behavior, regressions and technical feasibility. Use other checks as needed. For example, compare how much health the hero loses before and after the shield change, then check whether a player can still finish the tutorial.

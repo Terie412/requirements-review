@@ -1,5 +1,5 @@
 spec "真实伤害一律穿盾的提案，放进现有需求后可以接受吗"
-intent "只依据本次给出的需求，指出不会再成立的承诺，说明哪些地方还需要策划决定。"
+intent "只依据本次给出的需求，指出不会再成立的承诺，说明哪些地方还需要游戏设计者决定。"
 import after_hit
 import lesson
 import pierce

@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="720" height="572" viewBox="0 0 720 572"
      role="img" aria-labelledby="title description" xml:lang="ja">
   <title id="title">変更の提案から仕様の承認まで</title>
-  <desc id="description">企画担当が変更を提案し、AI が条項を作成して別の視点で原文と照合します。現行仕様 V1 のコピーに統合した V2 をレビューし、責任者が差し戻すか承認するかを判断します。</desc>
+  <desc id="description">ゲームデザイナーが変更を提案し、AI が条項を作成して別の視点で原文と照合します。現行仕様 V1 のコピーに統合した V2 をレビューし、責任者が差し戻すか承認するかを判断します。</desc>
   <style>
     svg {
       color-scheme: light dark;
@@ -93,7 +93,7 @@
       <path d="M5 2h14q3 0 3 3v11q0 3-3 3H10l-6 4v-4q-2 0-2-3V5q0-3 3-3Z"/>
       <path d="M7 8h10M7 13h6"/>
     </g>
-    <text x="66" y="37">企画担当が変更点を説明</text>
+    <text x="66" y="37">ゲームデザイナーが提案</text>
   </g>
   <g transform="translate(200 115)">
     <rect class="node" width="320" height="60" rx="11"/>
