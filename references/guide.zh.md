@@ -4,11 +4,13 @@
 
 [返回中文首页](../README.md) · [复核读法](../assets/reader.md)
 
-一份项目只维护一套生效的规格。业务名、单位和设计意图沿用项目术语。新建项目默认跟随原始需求的语言。评审时按提问者希望的语言解释结果，引用条款时保留原名和编号，方便回到规格定位。
+有一条领奖规则，奖励发放失败，等满三秒才能再领。现在有人提议，发放失败就立即允许重试。
 
-## 用三秒重试的例子试一次
+两句话放在一起，很容易看出分歧。我们用这个例子熟悉一次评审，重点看检查器怎样指出分歧发生的条件，以及接下来需要向提案人确认什么。
 
-[这份规格](../assets/languages/zh/retry.req)约定奖励发放失败后，满三秒才能重试。先看第二秒和第三秒的结果，再加一条“失败后立即允许重试”的提案。
+## 先读懂现行规则
+
+打开 [retry.req](../assets/languages/zh/retry.req)。这个文件只考虑发放后的前五秒，时间以整秒计。
 
 ```req
 spec "领取失败后能否重试"
@@ -28,26 +30,45 @@ case E2 given 已等待=3, 发放成功=false expect 允许重试=true
 case E3 given 发放成功=true expect 允许重试=false
 ```
 
-在 Skill 根目录使用 Python 3.11 或更新版本运行。需要求解器时先执行 `python -m pip install --target .deps -r scripts/requirements.txt`。
+`intent` 记下设计理由。只看这行，立即重试和等三秒都说得通。真正规定了等待时间的是 `F1`。`R1` 中的 `[F1]` 把公式和它的依据连起来。
+
+`!发放成功` 表示发放失败，`&&` 表示两个条件必须同时满足。`>=` 里的等号决定了第三秒能不能领。E1 和 E2 把这一秒的差别写成了验收例子。E3 没填时间，意味着只要发放成功，在范围内等多久都不能再领。
+
+## 查两次具体的输入
+
+在 Skill 根目录用 Python 3.11 或更高版本运行。`ask` 只用标准库。
 
 ```bash
-python scripts/review.py --lang zh check assets/languages/zh/retry.req --strict
+python scripts/review.py --lang zh ask assets/languages/zh/retry.req 已等待=2 发放成功=false
 python scripts/review.py --lang zh ask assets/languages/zh/retry.req 已等待=3 发放成功=false
+```
+
+第一次会看到 `允许重试` 为“否”，第二次为“是”。两次命中的都是 R1。如果项目里的按钮要到第四秒才亮，先确认你看到的是界面刷新时间，还是系统实际接受下一次请求的时间。
+
+## 把“立即重试”加进来
+
+[提案](../assets/languages/zh/conflict.req)用 `import retry` 引用现行规则，再加上 R2。第一次运行 `check` 前安装依赖。
+
+```bash
+python -m pip install --target .deps -r scripts/requirements.txt
+python scripts/review.py --lang zh check assets/languages/zh/retry.req --strict
 python scripts/review.py --lang zh check assets/languages/zh/conflict.req --fast
+```
+
+现行规格通过。检查提案时，报告给出 `发放成功=false`、`已等待=0`。R1 禁止重试，R2 允许。第 1 秒和第 2 秒也有冲突。等到第 3 秒，两条规则同时允许重试，报告里的“同时适用，给出的结果相同”指的就是这种情况。
+
+这时我会带着第 0 秒的结果去问提案人，“发放失败后，是马上允许再次请求，还是马上显示重试按钮，三秒后才能点？”
+
+如果只改显示时间，就保留领取规则，另写按钮的显示条件。如果确实要取消等待，得明确替换旧规则，重新检查 E1，并记录放弃这条验收要求的原因。检查器不会替团队选一个答案。
+
+## 检查一次转写有没有读错原文
+
+```bash
 python scripts/review.py --lang zh pack assets/languages/zh/retry.req --source assets/languages/zh/source.txt
 ```
 
-发放失败后，R1 在第二秒拒绝重试，到第三秒才放行。[提案](../assets/languages/zh/conflict.req)里的 R2 允许立即重试。检查器给出一个反例，发放刚失败、等待时间为零时，R1 禁止，R2 允许。负责人需要决定是否保留等待时间。[带状态的例子](../assets/languages/zh/claim.req)还检查了倒计时和重复领取。
+这条命令把[原文](../assets/languages/zh/source.txt)和规格放进同一个复核包。请未参加转写的人或独立 AI 只看包内材料，确认三秒的边界和成功后禁止重领的条件有没有写对。完整过程见[退款案例](cross-review.md)。
 
-日文浊音和韩文音节有时看上去一样，文件里的编码却不同。检查器会合并名称中的组合字符，遇到重名会报错。正文里的引号内容保持原样。英文字段避免使用 `class` 等保留字，可改用 `playerClass`。
+这个小例子每次只判断一次请求。要检查从倒计时开始到领取成功、再次点击会发生什么，接着读[带状态的例子](../assets/languages/zh/claim.req)。实际接入团队项目时，先看[现行需求的整理办法](workflow.md)。
 
-## 从原话到评审结果
-
-1. 先确认谁在什么情况下得到什么结果。写清顺序、单位、舍入和例外。用 `intent` 写意图，`fact` 记依据，`assume` 记待确认的假设。注意区分“只有……才”和“只要……就”。
-2. 按 [DSL 语法](dsl.md)写 UTF-8 的 `.req` 文件。顶层语句从首列开始，续行缩进，说明用 JSON 双引号。模块用 `spec` 声明，公共定义从同目录 `import`。业务名称可以用中文、英文、假名或韩文，语法符号使用半角。
-3. 标明输入、状态、输出与取值范围，给每条规则分配稳定编号并标注依据。用 `constraint` 限制合法输入，用 `applies` 说明何时适用。区分不适用的 `na` 和未确定。给边界前后和边界本身写 `case`。状态变化写成 `next(剩余秒数)`。
-4. 用 `pack --source` 制作复核包。独立复核时只提供包内材料，双向核对原文和条款。无法独立时注明自查。拿到结果后用 `audit --source original.txt --review review.json` 检查材料编号和引用。
-5. 用 `validate`、`ask`、`check` 看结构、具体输入和冲突。用 `feasible --profile` 配合可选的 `--catalog` 检查时限和每类必选设备的能力。缺证据的地方保留为未知。能力条件独立写在 TOML 中。
-6. 用 `diff`、`impact`、`change` 和 `regress` 看变更影响，用 `mutate` 和 `coverage` 找验收缺口。观测 JSON 使用布尔值、`na` 和 `next(剩余秒数)` 等字段。列出具体后果、反例和可选方案，获准后才更新现行规格。
-
-`--lang zh` 指定中文摘要与复核说明，原文和字段保持不变。需要完整证据时查看支持 `--json` 的命令和 `batch`。退出码 1 表示输入或执行错误，使用 `--strict` 时 2 表示有问题或仍待确认。通过只代表已建模的范围。更多用法见[命令手册](cli.md)。
+[DSL 语法](dsl.md)列出了文件名、字符和单位的规则。[命令手册](cli.md)解释如何切换报告语言、导出 JSON 和读取退出码。

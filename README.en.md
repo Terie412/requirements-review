@@ -2,40 +2,63 @@
 
 [中文](README.md)　·　[日本語](README.ja.md)　·　[한국어](README.ko.md)
 
-A game designer asks for true damage to bypass every shield. The combat team knows which shields will change. Who remembers that the last step of the tutorial asks new players to block true damage with a shield?
+requirements-review is a Codex Skill for reviewing proposed changes to game rules. Describe the change in your own words. Codex checks it against the project's current requirements and shows which players and features would be affected.
 
-This Codex Skill turns requests into `.req` specifications. Reviewers can see which rules conflict, which cases are missing and who would see a different result. The checker shows the inputs or sequence of actions that reproduce a problem. It works with the specification and any device profiles or observations you supply, independently of the game engine and application code.
+[Quick start](references/guide.en.md) · [Reviewer reference](assets/reader.en.md) · [Skill instructions](SKILL.md)
 
-**[Quick start](references/guide.en.md) · [Reviewer reference](assets/reader.en.md) · [Skill instructions](SKILL.md)**
+## When the design document and the game disagree
 
-Detailed manuals in Chinese cover the [walkthrough](references/walkthrough.md), [DSL](references/dsl.md), [methods](references/methods.md), [feasibility](references/feasibility.md), [devices](references/targets.md) and [CLI](references/cli.md).
+In game development, I've often found that locating the original design document is the easy part. Several people share responsibility for combat. Each knows what changed in their part of the system during playtesting. Some of those decisions never make it back into the document.
 
-## One DSL in four languages
+When someone takes over, they can see where the game behaves differently from the written design. What they can’t tell is whether to file a bug or correct the document.
 
-Allow a retry exactly when the reward grant failed and at least three seconds have elapsed. Keywords, operators and Boolean constants stay the same. Write the domain terms and explanations in the project's language.
+As AI got faster at writing code, I started worrying more about what I might have missed in the request. I started studying formal verification to catch contradictions before implementation. I ran into a problem almost immediately. Which of the team's many documents could I trust to describe the rules we were shipping?
 
-| Language | Rule | Full specification |
-| --- | --- | --- |
-| 中文 | `rule R1 [F1] 允许重试 = !发放成功 && 已等待 >= 3` | [重试](assets/languages/zh/retry.req) |
-| English | `rule R1 [F1] canRetry = !grantSucceeded && elapsed >= 3` | [Retry](assets/languages/en/retry.req) |
-| 日本語 | `rule R1 [F1] リトライ可能 = !付与できた && 経過時間 >= 3` | [再試行](assets/languages/ja/retry.req) |
-| 한국어 | `rule R1 [F1] 재시도가능 = !지급성공 && 경과시간 >= 3` | [재시도](assets/languages/ko/retry.req) |
+## One place to look up a decision
 
-Run `python scripts/review.py --lang en check assets/languages/en/conflict.req` to see where immediate retries conflict with the three-second wait. Change `--lang` to switch the report language. The field names stay the same.
+Write the proposal wherever the team already discusses design. Codex translates it into a draft specification and checks it alongside existing rules. Once the team agrees on the outcome, the approved rules, their rationale and acceptance cases live together in versioned `.req` files. The next review starts there. The proposal can stay in the meeting notes.
 
-## How a request becomes an approved change
+This takes maintenance. A last-minute adjustment during playtesting has to make its way back into the specification, or the next reviewer faces the same problem.
+
+## A change to shields can break the tutorial
+
+In an early experiment, we tried the same change in two independent Godot projects. A particular kind of damage would now bypass heavy shields. Both reviews found a mission that required players to break a shield with that very damage. The new combat rule made sense in isolation. The mission had become impossible.
+
+The [smaller example in this repository](references/walkthrough.md) uses a tutorial. Players must block true damage with a shield. Only one shield can do it. The proposal removes that exception.
+
+The [tutorial specification](assets/examples/lesson.req) contains two separate requirements. L3 defines when the player passes the exercise. L4 says at least one legal combination of shield and damage must let a player finish the exercise.
+
+**Leave out the second requirement and the first can hold even when every player fails.** An AI reviewer can ask whether the exercise will still be possible. Once the team writes that requirement down as L4, the checker can repeat the test every time the shield rules change.
+
+## Try the review
+
+Install the repository as `requirements-review` in your personal Codex skills directory, or point Codex to [SKILL.md](SKILL.md). Try this from the repository root.
+
+> Use $requirements-review with `assets/examples/current.list`. I want true damage to bypass all shields, including the special shield. Show me one situation that changes for the player and tell me which other features need attention. Leave the files alone.
+
+To reproduce the analysis directly, use Python 3.11 or later. Install the dependencies once.
+
+```bash
+python -m pip install --target .deps -r scripts/requirements.txt
+python scripts/review.py --lang en impact pierce
+```
+
+Look for `lesson` and `after_hit` in the report. Those are the two places that depend on the shield rule. The [worked example](references/walkthrough.md) follows one hit through both versions. Consider a hero with 60 HP, a 50-point shield and protection against a lethal hit. An 80-point hit used to leave 30 HP. Now it consumes the protection and leaves 1 HP. The team can decide whether to accept that outcome while revising the tutorial.
+
+The checker follows declared dependencies. It can miss a tutorial left off the list or a second copy of the shield rule written under a different name. For an existing game, start with one frequently changed rule and trace its uses with the people who own those features.
 
 <p align="center">
   <img src="assets/review-flow.en.svg" width="720" alt="A game designer proposes a change. AI drafts clauses and a separate review checks them against the request. Merge into a copy of V1 for review. The owner can send V2 back for clarification or approve an update.">
 </p>
 
-Review the proposal for internal consistency, changes in behavior, regressions and technical feasibility. Use other checks as needed. For example, compare how much health the hero loses before and after the shield change, then check whether a player can still finish the tutorial.
+## A specification that travels between engines
 
-The team maintains a single approved specification. Use the original request for drafting and independent review. Keep the current rules, boundaries, design intent and acceptance cases together. Record prior decisions and their reasons in version control. The owner decides whether to approve the change. See the [workflow in Chinese](references/workflow.md).
+Our first prototype fed rules straight into a combat engine. That made for a good demo, but reviewing a design meant understanding that engine's event order. Even teams using the same engine can disagree on how to resolve a hit.
 
-## What the DSL looks like
+Today a `.req` file describes observable outcomes. You can check it without a game build. The DSL uses English keywords and mathematical operators. Keep the project's own terms for fields and explanations. The shield example uses Chinese identifiers even when the report is in English.
 
-In [retry.req](assets/languages/en/retry.req), a failed grant allows another attempt at three seconds. A successful grant rules it out at every time in scope.
+<details>
+<summary>Full English example — retrying a failed reward claim after three seconds</summary>
 
 ```req
 spec "Can the player retry a failed reward claim?"
@@ -55,70 +78,15 @@ case E2 given elapsed=3, grantSucceeded=false expect canRetry=true
 case E3 given grantSucceeded=true expect canRetry=false
 ```
 
-## Try the Skill
+[Run the example](references/guide.en.md) · [Source file](assets/languages/en/retry.req)
 
-Point Codex to [SKILL.md](SKILL.md) or install the repository as `requirements-review` in your personal skills directory. Once the Skill is available, try this request.
+</details>
 
-> Use $requirements-review to compare this proposal with the original request and the current specification. Show concrete cases where rules conflict or leave a gap. Leave approved rules unchanged.
+## Further reading
 
-You can review a draft and create a packet without a game project. Run the CLI with Python 3.11 or newer from the repository root. Short names select [bundled examples](assets/examples) with Chinese domain terms. Use a file path such as `assets/languages/en/retry.req` for a specific project.
+The detailed manuals are in Chinese. The [review workflow](references/workflow.md) covers decisions and revisions. The [DSL reference](references/dsl.md) and [CLI manual](references/cli.md) cover syntax and commands.
 
-```bash
-python scripts/review.py --lang en validate welcome
-python scripts/review.py --lang en finite conflict
-```
-
-For solver checks, paths through states and property-based testing, install the dependencies in the Skill directory.
-
-```bash
-python -m pip install --target .deps -r scripts/requirements.txt
-python scripts/review.py --lang en check conflict
-python scripts/review.py --lang en impact pierce
-python scripts/review.py --lang en diff after_hit change
-python scripts/review.py --lang en regress after_hit change
-```
-
-| Example | What to look for |
-| --- | --- |
-| `check conflict` | Out of six input combinations, true damage against a solid shield produces opposite answers. |
-| `impact pierce` | Removing the exception changes hit resolution and makes tutorial step L4 impossible. |
-| `diff after_hit change` | Eight of nine outputs can change. Recorded damage stays the same. |
-| `regress after_hit change` | E2 and E3 fail. The protection against death still holds. |
-
-## Can every supported device meet the requirement?
-
-On the second hit, control must return after 187.5 ms. With 25 ms updates the first eligible step is at 200 ms. Updating 80 times per second fixes that timing issue. Saving a snapshot every step then grows the example's three-second history from 154,880 to 308,480 bytes, over the 192 KiB budget.
-
-Compare the [requirement](assets/feasibility/window.req) against [two configurations](assets/feasibility/budget.toml) and a [device policy](assets/feasibility/window.toml). The first command explains each failure. The second checks the approved paths for integrated and discrete GPUs and identifies missing samples. The third compares microsecond boundaries with 25 ms samples. The data is fictional. Keep the original field `已过` in the command.
-
-```bash
-python scripts/review.py --lang en feasible assets/feasibility/window.req --profile assets/feasibility/budget.toml
-python scripts/review.py --lang en feasible assets/feasibility/window.req --profile assets/feasibility/window.toml --catalog assets/feasibility/devices.toml
-python scripts/review.py --lang en coverage assets/feasibility/window.req --observations assets/feasibility/timing.json --grid 已过=25000
-```
-
-## Will a test catch a changed boundary?
-
-A pickup code still works at minute 30. Tests at 29 and 31 alone cannot tell whether minute 30 counts. A separate manual verification rule covers that exact minute.
-
-```bash
-python scripts/review.py --lang en audit delivery --source assets/examples/delivery_source.txt --review assets/examples/delivery_review.json
-python scripts/review.py --lang en coverage delivery --observations assets/examples/delivery_observations.json
-python scripts/review.py --lang en mutate delivery --kind boundary
-python scripts/review.py --lang en mutate delivery --kind boundary --index assets/examples/review_lab.list
-python scripts/review.py --lang en change fees fees_v2
-```
-
-The audit uses a sample review record to find an omitted requirement. Coverage exposes the missing observation. The two mutation runs change a boundary in memory. Including the other team's requirements lets P3 catch the error. The last command also checks for retired acceptance cases. See the [walkthrough in Chinese](references/review-quality.md).
-
-## How to read the results
-
-- Independent AI review compares the wording and clauses in both directions. Mark self-review honestly. The scripts do not upload requests.
-- Static checks, enumeration and SMT/Z3 find invalid structures, uncovered conditions and conflicting outcomes. Model checking examines reachable states and waiting cycles. Property-based tests look for failing sequences within their samples.
-- Differences and regression checks show where behavior changes and which existing commitments fail. Technical feasibility depends on the stated architecture, devices and evidence.
-- Mutation tests probe the strength of the checks. Coverage distinguishes fields, conditions, boundaries, tiers and transitions. Without logs it describes specification examples only.
-
-A check can miss an omission shared by the request and the specification. A passing result applies only to the declared scope. An example of [two drafting errors found by independent review](references/cross-review.md) is available in Chinese.
+[Cross-review](references/cross-review.md) shows how a refund could be wrong even though the accounts balanced. [Analysis methods](references/methods.md) and [test coverage](references/review-quality.md) explain how to find a counterexample. [Feasibility](references/feasibility.md) and [device support](references/targets.md) cover timing and resource limits.
 
 ## License
 

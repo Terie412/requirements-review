@@ -4,11 +4,11 @@
 
 [Back to the English overview](../README.en.md) · [Reviewer reference](../assets/reader.en.md)
 
-Keep one authoritative specification. Write field names, units, descriptions and design intent in the language used by the project. For a new project use the language of the request unless directed otherwise. Explain findings in the user's preferred language. When they differ, quote original identifiers alongside translated explanations. Keep existing IDs and import names stable. Never silently rename fields to translate a report.
+Players can retry a failed reward claim after three seconds. A proposed change would let them retry immediately. We'll use the same failed claim to check the current rule, find the conflict and decide what to ask the author.
 
-## Try a review
+## Read the existing rule
 
-Run these commands from the Skill directory using Python 3.11 or newer. For solver checks, install the dependencies with `python -m pip install --target .deps -r scripts/requirements.txt` if needed. The [example](../assets/languages/en/retry.req) allows a retry at exactly three seconds if the reward grant failed.
+[retry.req](../assets/languages/en/retry.req) covers the first five seconds in whole-second increments.
 
 ```req
 spec "Can the player retry a failed reward claim?"
@@ -28,24 +28,53 @@ case E2 given elapsed=3, grantSucceeded=false expect canRetry=true
 case E3 given grantSucceeded=true expect canRetry=false
 ```
 
+The design intent alone allows either policy. A delay of three seconds comes from F1. The reference `[F1]` tells a reviewer where to check the formula in R1.
+
+The equals sign in `>=` matters. E1 and E2 test the two sides of that decision. E3 leaves `elapsed` out, so a successful grant must prevent another claim at **every** time in the declared range.
+
+## Ask about two points in time
+
+Run these from the Skill directory with Python 3.11 or later. `ask` needs only the standard library.
+
 ```bash
-python scripts/review.py --lang en check assets/languages/en/retry.req --strict
+python scripts/review.py --lang en ask assets/languages/en/retry.req elapsed=2 grantSucceeded=false
 python scripts/review.py --lang en ask assets/languages/en/retry.req elapsed=3 grantSucceeded=false
+```
+
+Both requests match R1. The first gives `canRetry=false`, the second `canRetry=true`. If a game only lights up its retry button at four seconds, check whether you're measuring when the server accepts another request or when the screen updates.
+
+## Review the proposed change
+
+The [proposal](../assets/languages/en/conflict.req) imports the current rules and adds R2. Install the solver dependencies once before running `check`.
+
+```bash
+python -m pip install --target .deps -r scripts/requirements.txt
+python scripts/review.py --lang en check assets/languages/en/retry.req --strict
 python scripts/review.py --lang en check assets/languages/en/conflict.req --fast
+```
+
+The baseline passes. In the proposal, R1 refuses a retry at zero seconds while R2 allows it. They disagree at one and two seconds too. At three seconds both allow it, so the report also shows an overlap where the rules agree.
+
+I'd take the zero-second case back to the designer. “Should the server accept a second request immediately, or should we show the button right away and enable it after three seconds?”
+
+For a display change, keep R1 and specify when the button appears. For a change to eligibility, explicitly replace the old rule, rerun the old cases and record why E1 is being retired.
+
+## Check the wording independently
+
+```bash
 python scripts/review.py --lang en pack assets/languages/en/retry.req --source assets/languages/en/source.txt
 ```
 
-At 2 seconds R1 denies the retry. At 3 it allows one. The [proposal](../assets/languages/en/conflict.req) adds R2, which allows an immediate retry after failure. Both rules apply at 0 seconds but require opposite outcomes. Ask which commitment should change. The [state example](../assets/languages/en/claim.req) checks a countdown and a single successful claim.
+This produces a packet with the [original request](../assets/languages/en/source.txt) and specification. Give it to a reviewer who hasn't seen the analysis. Ask them to trace the boundary and the ban on duplicate claims back to the request. A matching set of references alone can't establish that the formula is correct.
 
-The checker matches composed and decomposed spellings of voiced kana and modern Hangul in names. Duplicate names are errors. Quoted text, including email addresses, stays intact. Avoid reserved words such as `class` for fields. Use `playerClass` instead.
+The [stateful example](../assets/languages/en/claim.req) follows a countdown and a sequence of clicks. It uses `next(remaining)` for the next state. The [reviewer reference](../assets/reader.en.md) covers the other clauses.
 
-## How to write and review a specification
+## Using your own files
 
-1. Extract the actor, target, conditions, event order, units, rounding, exclusions and observable outcome. Capture reasons in `intent`, accepted statements in `fact`, and unconfirmed assumptions in `assume`. Preserve the distinction between “only if” and “if”. Keep engine code out of the DSL.
-2. Write UTF-8 .req files. Start statements in column one and indent continuations. Use double-quoted JSON strings for prose. Use one `spec` per module and `import` to share local definitions. An identifier may contain English letters, Chinese characters, kana, Hangul syllables, ASCII digits and underscores. Never start with a digit. Use at most 60 characters and avoid reserved words. Use lowercase for English letters in filenames. Keep operators and punctuation ASCII.
-3. Declare types, bounded integers, enumerations, inputs, state and outputs. Give every rule a stable ID and references such as `[F1]`. Use `constraint` for legal inputs and `applies` for applicability. Distinguish `na` from unknown. Include an independent `case` or property on each side of a boundary. Use `next(energy)` for successor state. Read the [DSL reference for reviewers](../assets/reader.en.md) for every clause family.
-4. Use `pack --source` for independent review. Give an authorized reviewer the packet alone, without expected defects or solver results. Check the source against clauses in both directions. Mark self-review honestly if isolation is unavailable. Use `audit --source original.txt --review review.json` to check the returned references. Preserve the digest exactly.
-5. Run `validate`, `ask` and `check` as appropriate. Check feasibility separately with `feasible --profile` and optional `--catalog`. Establish what the actor knows at commitment, execution and observation times, and whether one approved configuration per required device group meets all requirements and budgets. Report missing evidence as unknown. Keep project facts in TOML outside the DSL.
-6. Use `diff`, `impact`, `change` and `regress` to track dependencies and prior commitments. Use `mutate` and `coverage` to challenge tests. Observations use JSON booleans, `na` and keys such as `next(energy)`. Present the consequence, smallest witness, assumptions and options. Only update an approved specification when authorized.
+Write UTF-8 `.req` files with one `spec` per module. Start each statement in column one and indent continuations. Use ASCII punctuation and double-quoted JSON strings. Keep shared definitions in the same directory and use `import`. Keep existing IDs stable. English letters in filenames must be lowercase. Names can include Latin letters A–Z, Chinese characters, kana, Hangul syllables, underscores and ASCII digits. Start with a non-digit, avoid reserved words like `class` and stay within 60 characters. Composed and decomposed voiced kana and modern Hangul match in identifiers. Quoted text stays intact.
 
-`--lang en` selects human summaries and packet instructions. It never translates the source. Raw `--json` evidence, `batch` output and some diagnostics retain their original schema and may include Chinese text. Read the structured evidence when reporting details. Exit code 1 means an input or execution error. With `--strict`, 2 marks unresolved or failing checks. Passing a check only covers the modeled scope.
+Use `assume` for tentative claims, `constraint` for valid inputs and `applies` to restrict an individual output. `na` means the output doesn't apply. Uncertainty is a separate finding.
+
+For an existing project, compare behavior with `diff` and retest old cases with `regress`. Use `impact` for additions and `change` for replacements. `mutate` and `coverage` help locate gaps in acceptance tests. Keep device capabilities in TOML for `feasible --profile` and use `--catalog` for shared data.
+
+`--lang en` changes the summary and packet instructions. Identifiers stay in the project language. `--json` and `batch` retain the machine schema, including some Chinese text. Exit code 1 indicates an error. With `--strict`, 2 indicates an unresolved or failing check.

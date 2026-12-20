@@ -1,8 +1,64 @@
-# 在用户工程中运行检查器
+# 命令行手册
 
-入口是此 Skill 目录下的 [scripts/review.py](../scripts/review.py)。示例以 Skill 根目录为当前目录。在实际项目中用脚本和规格的完整路径，尤其是目录里有空格时。不要把技能目录当成用户项目，也不要把业务规则写进工具脚本。
+[review.py](../scripts/review.py) 可以独立运行，无需游戏工程或模型服务。下文的命令都从 Skill 根目录执行。第一次用可以从[三秒重试](guide.zh.md)开始，评审完整变更可以跟着[穿盾案例](walkthrough.md)操作。
 
-## 选择语言
+## 安装与第一次检查
+
+使用 Python 3.11 或更高版本。下面三条命令只用标准库。
+
+```bash
+python scripts/review.py list
+python scripts/review.py validate shield
+python scripts/review.py ask shield 伤害类型=真实 护盾类型=实盾
+```
+
+`list` 列出内置示例。`validate` 读取 `shield.req` 和它的依赖，核对名称、语法、单位、类型和引用。`ask` 计算一次受击，返回输入、结果和命中的条款。它要求给齐输入、当前状态以及待选解释或候选值。布尔值可写 `true`、`false` 或“是”“否”。
+
+`batch`、`finite` 和 `pack` 也只用标准库。其余分析需要 Z3、Hypothesis 和 sortedcontainers。依赖版本见 [requirements.txt](../scripts/requirements.txt)。
+
+```bash
+python -m pip install --target .deps -r scripts/requirements.txt
+python scripts/review.py check welcome
+```
+
+脚本优先读取 Skill 根目录下的 `.deps`，也可以在虚拟环境中安装依赖。检查器运行时不联网，不会写回现行规格。`pack --out` 可以新建复核包文件。
+
+## 文件名与入口清单
+
+| 参数 | 解析规则 |
+| --- | --- |
+| `shield` | 不带扩展名的英文短名指向[内置示例](../assets/examples)，不在当前项目搜索同名文件 |
+| `dir/name.req` | 项目规格。按[模块规则](dsl.md)在文件所在目录解析依赖 |
+| `review.txt` | `pack` 生成的 UTF-8 复核包。最后一个模块是主模块，缺失依赖时不会回磁盘补读。普通草稿不能直接拿来求解 |
+| `current.list` | 每行一个入口模块名，省略扩展名。忽略空行及 `#` 后的内容。[示例清单](../assets/examples/current.list)只列现行入口，不必重复列出被引用的模块 |
+
+从其他工作目录运行时，给脚本和项目文件传入正确路径。下面这条命令中的路径需要替换为实际位置。
+
+```text
+python "/path/to/requirements-review/scripts/review.py" impact "specs/proposal.req" --index "specs/current.list"
+```
+
+## 命令索引
+
+| 操作 | 命令 | 结果 |
+| --- | --- | --- |
+| 查看样例 | `list` | 随附的示例名和标题 |
+| 检查写法 | `validate FILE` | 语法和类型错误，不检验业务含义 |
+| 计算一例 | `ask FILE 字段=值 ...` | 这一步的结果和条款，无法单独证明前态可达 |
+| 批量计算 | `batch FILE RECORDS` | 按记录原顺序输出 JSON，可对照实测 |
+| 单步枚举 | `finite FILE` | 最多 60,000 组输入，不查历史路径、影响关系或整个候选集合 |
+| 检查规格 | `check FILE` | 冲突、遗漏、数值约束、验收和适用的状态检查 |
+| 准备独立复核 | `pack FILE [--source 原文] [--out 新文件.txt]` | 原文、阅读说明和展开后的规格 |
+| 核对编写与复核记录 | `audit FILE [--source 原文] [--review 记录]` | 范围与单位提示、缺少的引用和复核分歧 |
+| 检查实现条件 | `feasible FILE --profile TOML [--catalog TOML]` | 信息、时间、连续决策及目标设备的限制 |
+| 增量提案 | `impact PROPOSAL [--index LIST]` | 把提案加入相关入口，列出依赖和新增问题 |
+| 整体替换 | `change OLD NEW [--index LIST]` | 用新模块替换旧模块后各入口的差异和回归 |
+| 比较行为 | `diff V1 V2` | 输入范围的变化和能使输出不同的输入 |
+| 回归验证 | `regress V1 V2` | 旧版验收例和性质在新版上是否仍成立，包括已被删除的验收 |
+| 变异测试 | `mutate FILE` | 修改一处规则后，行为有无变化，已有验收能否发现 |
+| 覆盖分析 | `coverage FILE [--observations RECORDS]` | 验收例子或实测记录已经覆盖的目标，以及缺少的输入 |
+
+## 语言和 JSON 输出
 
 ```bash
 python scripts/review.py --lang en check assets/languages/en/retry.req
@@ -11,50 +67,15 @@ python scripts/review.py --lang ko pack assets/languages/ko/retry.req --source a
 python scripts/review.py --lang zh check assets/languages/ja/retry.req
 ```
 
-`--lang` 取 `zh`、`en`、`ja`、`ko`，可写在命令前后。默认中文。选项决定简报和审查包读法，规格里的标识符、原文、规则与材料编号保持不变。英文、日文和韩文生成简报，详细证据用 `--json` 查看。机器接口 `--json`、`batch`、内部诊断和系统报错保留既有字段、代码或原文，部分文字为中文。程序自动化不要依赖本地化简报。
+`--lang` 可放在命令前后。默认 `zh`。`en`、`ja`、`ko` 分别生成英文、日文、韩文摘要和复核说明。最后一条命令用中文解释日文规格，项目标识符、原文和材料编号保持不变。
 
-观测中可用 `next(字段)` 指定后继，用 `na` 表示不适用。JSON 判断直接用 `true` 和 `false`。如果枚举本身有“不适用”这一项，观测中可用 `"不适用"` 或 `"结果.不适用"` 表示业务值，用 `"na"` 表示该字段在当前条件下不适用。这里的 `结果` 指枚举类型名。独立复核记录的 `verdict` 也支持固定代码 `match`、`missing`、`unsupported`、`mismatch`、`decision`、`context`。说明和反例随复核者语言。原文范围与单位的审计提示按四种语言的常见说法启发式识别，不会自动变成业务约束。
-
-例如，可用 `python scripts/review.py --lang en ask assets/languages/ja/retry.req 経過時間=3 付与できた=false --json` 取得与中文模式相同的机器结果。跨平台转移时，文件名、字段名和枚举值支持日文浊音与现代韩文音节的组合和分解形式。复核包里的原文不做转换，原文变更后需重新核对材料编号。
-
-## 运行环境
-
-使用 Python 3.11 或更新版本。标准库支持 `list`、`validate`、`ask`、`batch`、`finite`、`pack`。完整分析需要 Z3、Hypothesis 和 sortedcontainers。优先使用已有 Python 环境。缺包时如允许安装，从 Skill 根目录执行以下命令即可将依赖限制在本地。
+程序调用时用 `--json` 读取完整证据。`ask`、`finite`、`check`、`impact`、`diff`、`regress`、`change`、`mutate`、`coverage`、`feasible` 和 `audit` 支持该选项。`batch` 默认输出 JSON。机器字段、部分状态和诊断仍保留中文。
 
 ```bash
-python -m pip install --target .deps -r scripts/requirements.txt
-python scripts/review.py check welcome
+python scripts/review.py --lang en ask assets/languages/ja/retry.req 経過時間=3 付与できた=false --json
 ```
 
-也可把 [依赖文件](../scripts/requirements.txt) 安装到项目的虚拟环境。脚本先查 Skill 根目录下的 `.deps`，再查当前解释器环境。若无法安装，报告哪些精确或跨步检查尚未完成，再用标准库命令和人工分析继续。运行脚本本身不访问网络，不调用外部模型，不写现行库。
-
-## 提供什么输入
-
-- **示例**　`shield` 等裸名只指向 [assets/examples](../assets/examples)。运行 `python scripts/review.py list` 查看清单。
-- **项目规格**　显式使用 `dir/name.req`。依赖在该文件所在目录解析。入口与被引入文件的名字遵循 [DSL](dsl.md) 规则。
-- **审查包**　由 pack 导出的 UTF-8 文本，含所有被引用的规格。读取时不回到磁盘补缺失的模块。包中最后一个模块为主问题。单独一份自然语言文档应先转写，不能拿它当成审查包。
-- **目录清单**　每行一个文件基本名，省略扩展名。空行和 `#` 后的内容忽略。列出当前需要维护的入口即可，不必重复登记每个被引用的下级模块。提案、候选版、负面对照不要列为现行。见 [current.list](../assets/examples/current.list)。
-
-## 命令和输出
-
-| 命令 | 读取的内容与给出的证据 |
-| --- | --- |
-| `validate FILE` | 解析所有依赖并核对名称、结构、单位、表达式类型。通过不说明业务要求成立 |
-| `ask FILE 字段=值 ...` | 一组具体输入的结果和命中条款。单点命令中的判断可用 `true`、`false` 或“是”“否”。要给全输入、当前状态、待选口径或候选值。它本身不证明这组状态可达 |
-| `audit FILE` | 复查编写质量、核对原话与条款的双向记录 |
-| `mutate FILE` | 在内存中逐处试改，区分能报警、有差异未报警、等价、不确定等情况 |
-| `feasible FILE --profile BINDING [--catalog TABLE]` | 对照独立的 TOML 检查决定时的信息、时钟、连续应对、必选设备和联合预算 |
-| `coverage FILE` | 统计例子或实际观测覆盖了什么，并给出未覆盖的可行输入 |
-| `batch FILE RECORDS` | 单次进程内计算一批输入，按原顺序输出 JSON |
-| `change V1 V2` | 替换完整模块，自动检查有显式依赖的入口，分别给出差异和回归 |
-| `finite FILE` | 标准库逐个枚举单步输入，最多 60000 组。只检查单步问题，不验证所有路径、影响关系或候选集合 |
-| `pack FILE [--source 草稿路径] [--out 新文件.txt]` | 展开文件与通用读法。加原话时以 JSON 字符串保存供复核，机器求解只读正式条款。默认输出到终端，写文件时拒绝覆盖。再次打包请重新提供原始草稿 |
-| `check FILE` | SMT、可行解释和适用的关系检查，小题另做枚举核对。涉及状态时走可达图及有界路径。普通专题还会做边界或性质抽样 |
-| `impact PROPOSAL --index 清单路径` | 按共享模块找到使用者，在内存里合并并比较检查结果。显示新增问题、引用路径和旧承诺的回归结果。不自动合并没有共享定义的专题 |
-| `diff V1 V2` | 比较两份完整规格的同名输入和结论。报告条件变化、缺口、输出差异和一组可重放的输入。也列出新增或消失的合法输入 |
-| `regress V1 V2` | 冻结 V1 里的例子、保证、存在、影响、始终、可达和终须，分别对 V1、V2 重新核对。包括 V2 改写或删除的项目 |
-
-**增量提案和完整版本不同。** `pierce` 只引入护盾，适合做 `impact`。`change` 还引入完整受击流程，适合和 `after_hit` 做 `diff` 与 `regress`。不要用局部提案直接和完整产品比较。
+## 规则检查与版本比较
 
 ```bash
 python scripts/review.py validate shield
@@ -67,14 +88,34 @@ python scripts/review.py diff after_hit change --json
 python scripts/review.py regress fees fees_v2 --strict
 ```
 
-最后一行故意产生回归反例。用用户自己的文件时，命令可以写成 `python "/path/to/requirements-review/scripts/review.py" impact "specs/proposal.req" --index "specs/current.list"`。
+最后一条命令故意触发回归，严格模式下退出码为 2。
 
-- `check --fast` 跳过定向边界抽样和性质生成，保留精确检查。`--depth` 默认 6，可取 0 至 100，仅影响有界求解。`--samples` 默认 80，可取 1 至 10000，控制每种抽样的预算。`--seed` 默认为 27。缩减、过滤、重复探测可能改变实际运行次数。
-- `impact` 未给 `--index` 时，内置短名使用示例清单，实际文件使用其所在目录的 current.list。清单中的规格从清单所在目录读取。若两处有同名模块，正文须一致。外部项目绝不默认借用示例清单。
-- `diff` 与 `regress` 要求同名同域的输入与状态、相同初态。候选集合需分开核对。回归若遇到旧承诺所依赖字段消失、数据类型变化或编号被挪用，先处理映射。回归检查使用各版本自身的限定，范围改变会单列，不能凭剩余输入都通过就认为等价。
-- `ask`、`finite`、`check`、`impact`、`diff`、`regress`、`change`、`mutate`、`coverage`、`feasible` 和 `audit` 支持 `--json`。`feasible` 的专用字段见下节。检查完整性时关注 `status`、`issues`、`questions`、`assumptions`、`readings`、`temporal`、`effects`。有状态时 `smt.issues` 可能包含从起点走不到的状态，先查看 `temporal.failures` 和有界路径。
+### check 的搜索范围
 
-## 技术可行性与采样边界
+| 参数 | 默认值 | 作用 |
+| --- | --- | --- |
+| `--fast` | 关闭 | 跳过定向边界抽样和性质测试，保留精确检查 |
+| `--depth` | 6 | 有界求解深度，0 到 100。不改变显式状态搜索的范围 |
+| `--samples` | 80 | 每种抽样的预算，1 到 10,000。过滤、缩减和重复尝试会影响实际执行次数 |
+| `--seed` | 27 | 抽样随机种子，复现问题时和预算一起记录 |
+
+先看 `status` 和 `issues`。`questions`、`assumptions`、`readings`、`effects` 分别记录待答问题、假设、可行解释和输入影响。涉及状态时，`smt.issues` 中的前态可能从初态走不到。结合 `temporal.failures` 和有界路径再判断玩家能否遇到。
+
+### impact 和 change 的输入区别
+
+`pierce` 引用旧护盾并追加改动，用 `impact`。两份各自完整的旧版和新版模块用 `change`。它们可以放在不同目录。根模块名不同时，`change` 把新根当作旧根的替换版本。若新文件直接引用旧文件，使用 `impact`。
+
+更改共享依赖也会影响其他入口。`change` 的 `linked` 里有引用路径 `paths`、差异 `delta`、回归 `regression` 和未能比较的原因 `unresolved`。入口无法重建时，不能得出两版等价的结论。
+
+`--index` 指定基准版入口清单。未指定时，内置示例使用随附清单，项目文件查同目录的 `current.list`。清单内的模块相对清单所在目录读取。两处的同名基准必须一致。`change` 和 `mutate` 没有清单时只检查已给材料，报告 `indexed=false`。试玩清单和现行清单请分开。
+
+### diff 和 regress 的比较方向
+
+`diff after_hit change` 中的 `change` 是[示例文件名](../assets/examples/change.req)，代表合并提案后的完整受击流程。`diff` 逐项比较共同输入下的输出，并单列某一版独有的输入。`regress` 则把 V1 的验收条件拿到两版分别检查。把命令里的两个文件对调，验证的要求也会随之改变。
+
+比较需要能对应的输入和状态，包括名称、类型、值域及初态。候选集合另查。字段被删除、类型改变或条款编号另作他用时，先确认映射关系。回归按各版自己的输入约束计算，范围变化单列。
+
+## 实现条件和采样间隔
 
 ```bash
 python scripts/review.py feasible assets/feasibility/click.req --profile assets/feasibility/click.toml --json
@@ -82,13 +123,15 @@ python scripts/review.py feasible assets/feasibility/window.req --profile assets
 python scripts/review.py coverage assets/feasibility/window.req --observations assets/feasibility/timing.json --grid 已过=25000 --json
 ```
 
-- `feasible` 接受一个专题或完整审查包。必填的 `--profile` 对应本专题，可重复加 `--catalog` 引入项目表。路径均相对当前工作目录或使用绝对路径。只读指定文件。见[决策、策略与时间](feasibility.md)和[设备与证据格式](targets.md)。
-- JSON 中 `spec` 是原规格的快速基线，`checks` 是额外检查，`materials` 记录输入文件及摘要。`result` 的 `pass / blocked / unknown` 指在给定条件下是否可行。`status` 用于退出策略，未确认假设下的正例仍待确认。查看 `checks[].targets[].paths[].checks` 才能分辨设备不支持、缺实测和样本超预算。
-- `coverage` 加 `--grid 字段=步长` 或 `--grid 字段=步长@余数`，使用该字段原有单位。多个参数取交集。仅用于单个无状态、无待选和无候选集合的专题，须提供观测。原始 `summary` 和 `differences` 保留，另看 `sampling.summary`、`sampling.topic.goals` 与 `sampling.excluded`。用样本编号追踪网格外记录，不得拿新分母覆盖原始结果。
+`feasible` 接收单个模块或完整复核包。`--profile` 指定本次检查的 TOML，可重复使用 `--catalog` 引用公共表。详见[信息与时钟](feasibility.md)和[设备与预算](targets.md)。
 
-## 复核、试改和覆盖参数
+JSON 中 `spec` 是原规格的快速检查结果，`materials` 记录输入文件及摘要，`checks` 保存可行性分析。`result` 的 `pass`、`blocked`、`unknown` 描述给定条件下的技术结论。退出策略使用 `status`。因此基于假设算出的可行方案仍可能返回“有待确认项”。设备不支持、缺实测和预算超限可以在 `checks[].targets[].paths[].checks` 中区分。
 
-下列示例使用[寄存柜案例](review-quality.md)。用项目文件时请换成实际路径。入口清单使用 `.list`，不会扫描目录中的其他草稿。
+`coverage --grid 字段=步长` 或 `--grid 字段=步长@余数` 按字段原有单位定义采样时点。多个参数取交集。仅限单个无状态模块，需提供观测，不能带待选解释或候选集合。`summary` 和 `differences` 仍是原始结果。`sampling.summary`、`sampling.topic.goals` 和 `sampling.excluded` 单列采样范围与排除的记录。
+
+## 原文复核、变异测试和观测
+
+以下命令使用[寄存柜案例](review-quality.md)。
 
 ```bash
 python scripts/review.py audit delivery --source assets/examples/delivery_source.txt --review assets/examples/delivery_review.json --json
@@ -100,33 +143,54 @@ python scripts/review.py coverage assets/examples/review_lab.list --json
 python scripts/review.py batch delivery assets/examples/delivery_observations.json
 ```
 
-### 审查原话和结构
+### pack 和 audit
 
-- `audit FILE` 检查本专题的数值输出、单位提示、文字范围和可能保护结论的验收条款。对至少 16 个取值的数值结论，比较声明区间和单步可确定结果的最小到最大值。如果声明可取的值数至少是计算区间的 8 倍，列入 `wideRanges`。这是提醒人核对范围的启发式阈值。标量名称、正数表述也只是文字提示，不能推断业务意图。
-- `--source FILE` 列出原文和本专题要反查的条款。`--review FILE` 接收[独立读法](../assets/reader.md)中的 JSON。材料变动会拒绝旧结果，缺失和分歧单列。复核者身份、来源真伪与转写语义不由脚本判定。
+`pack` 默认输出到终端。`--out` 只接受尚不存在的 `.txt` 文件。`--source` 把原文作为 JSON 字符串放进材料，求解器仍只读取正式条款。重新打包时需要再次提供原文。
 
-### 真实变更与模拟故障
+`audit --source` 列出需要核对的原文行和条款。`--review` 接收按[复核格式](../assets/reader.md)填写的 JSON。`verdict` 可以使用 `match`、`missing`、`unsupported`、`mismatch`、`decision`、`context`。材料变化后，旧记录不能继续使用。脚本不鉴定复核者身份，也无法判定说明文字是否忠实。
 
-- `change OLD NEW [--index LIST]` 使用完整候选模块对照旧模块。两份文件可以位于不同目录。若根模块名不同，把 NEW 作为旧根的替换版本。若 NEW 引入了 OLD，请改用 `impact`。变更的共享依赖也会向使用方传播。查看 `linked` 中的 `paths`、`delta`、`regression` 与 `unresolved`。入口不能重建、映射不明时请勿报告等价。
-- `mutate FILE [--index LIST]` 只改本专题的源语句，加 `--imports` 也试改引入的规则。给 `mutate LIST` 时检查清单及其依赖，同一处共享表达式只改一次，同时查各个入口。不要把候选稿和批准版混入同一张清单。
-- 上述两条命令使用所给清单。未给时查旧文件同目录的 `current.list`，内置短名查示例清单。外部包不隐式读取其他目录。没有清单时仅检查已给材料，`indexed=false`。不会自动识别从未显式建立的关系。用 `--index trial.list` 明确评审一张试玩清单时注明它的候选性质。
-- `--kind boundary` 只切换大小比较的等号。`number` 对规则中的整数、分档表与换算系数逐个加减 `--step`（默认 1，按原数值单位）。`logic` 交换等于与不等于、且与或、是与否。`all` 默认组合三类。只试改规则、例外、适用、分档与用到的换算。逐个展开的模板按一个源码位置试改，会同时影响它展开的成员。不会修改原文、例子和保证。没有穷举任意改写或多处联动。试改时保留原始限定和验收的含义，即使它们和规则共用换算。每个基准按快速检查核对，变体使用 SMT、可达性和冻结的承诺，不在每次试改中重复小域穷举和性质抽样。对无状态的数值试改，先尝试用具体输入重现一处差异。找不到时仍用精确求解判断。`comparisonScope` 标明是否逐字段查全，完整行为比较请用 `diff`。定稿仍需单独 `check`。
-- `--rule R1` 可重复。多个专题有同号规则时使用 `--rule module.R1`。每批默认最多 40 个位置或替换值，`--limit` 可设 1 到 10000。按同样文件、清单和参数用 `--offset` 接着试，初值为零。JSON 的 `total`、`examined`、`nextOffset` 说明本次范围。`counts` 只统计当前批。合并多批前核对版本，不能将跳过的位置算成已查。
-- 分类见[试改案例](review-quality.md)。`results[].checks` 保留各入口的路径、检查及旧承诺证据。状态题的 `regression` 可含任意前态的单步观察，明确拦截以可达检查为准。`witness` 给出带输入的差异，跨步时附动作路径。看见超预算、未决和非法试改要单列，不能计作被拦住。
+`audit` 还会提示单位和范围问题。对至少有 16 个取值的数值输出，检查器计算单步能确定的最小值和最大值。声明范围的取值数量至少是计算区间的 8 倍时，列入 `wideRanges`。这是复查提示。四种语言中关于单位、正数的文字提示也不会自动改变输入范围。
 
-### 观测记录格式
+### mutate 的范围和分页
 
-`batch FILE RECORDS` 和 `coverage FILE --observations RECORDS` 也接受入口清单作为 FILE。RECORDS 为 UTF-8 JSON 数组。以下是其中一条。
+一次变异只在内存中修改一个位置。单模块默认只改本模块的规则，加 `--imports` 后也修改引入的规则。传入 `.list` 时检查清单和全部依赖，同一共享表达式只改一次。模板中的一处修改会影响所有展开的成员。
+
+| 参数 | 行为 |
+| --- | --- |
+| `--kind boundary` | 切换大小比较是否包含等号 |
+| `--kind number` | 对整数、分档和换算系数加减 `--step`，默认按原单位加减 1 |
+| `--kind logic` | 互换等于与不等于、且与或、真与假 |
+| `--kind all` | 默认运行以上三类 |
+| `--rule R1` | 可重复指定。跨模块同名时写 `--rule module.R1` |
+| `--limit`、`--offset` | 每批默认 40 个位置或替换值，最多 10,000，偏移从 0 开始。保持文件和参数不变，下一批沿用 `nextOffset` |
+
+`total` 是计划总数，`examined` 和 `counts` 只统计本批。每个基准先快速检查。变体用 SMT、状态可达性与旧版验收验证，不逐次重复小范围穷举和性质抽样。修改范围限规则、例外、适用条件、分档和实际引用的换算。原文、例子、输入限制与验收含义保持不变，包括和规则共用换算的情形。
+
+`results[].checks` 按入口记录结果。`witness` 给出差异输入或操作路径。无状态的数值变异会先尝试具体输入，再按需精确求解。`comparisonScope` 表示是否逐字段查全。状态回归中可能列出任意前态的差异，判断能否实际触发时以可达检查为准。需要完整对比时另跑 `diff`，定稿仍需单独 `check`。
+
+### batch 和 coverage 的记录格式
+
+两条命令都可以用 `.list` 代替单个规格。观测文件是 UTF-8 JSON 数组。
 
 ```json
 [{"topic":"delivery","given":{"是本人":true,"已过":29},"measured":{"可以开柜":true}}]
 ```
 
-- 单专题可省略 `topic`。多专题时必须是清单里的入口名。`given` 给齐输入、当前状态和指定口径。`measured` 可以只包含这次真正测得的字段，`batch` 允许完全省略。整数用整值，判断用布尔值或“是”“否”，枚举用标签。明确不适用时用“不适用”。缺数据请省略字段，不能用零代替。
-- 旧日志中的 `calculated` 和 `rules` 不参与判定，脚本会重新计算。输出的 `calculated` 是规格推导值，`measured` 只含输入记录提供的读数，`unmeasured` 列出没有实测的字段。批量计算按输入去重，仍按原顺序逐条输出。遇到非法输入、未知字段或重复键会拒绝读取。规格未确定、实测不符分别记录，观测文件与规格保持分离。
-- `coverage FILE` 只看例子。使用 `--observations` 时只看观测。默认统计各专题自己声明的结论和分支，加 `--imports` 包含引入的部分。单条能重现不说明前态可达。覆盖检查对状态题从初态遍历，超预算时明确标注未完成。未固定的待选或合规候选需分开处理。
+| 字段 | 含义 |
+| --- | --- |
+| `topic` | 清单中的入口名，只有一个模块时可省略 |
+| `given` | 全部输入、当前状态和指定解释 |
+| `measured` | 只写实际测得的输出。`batch` 允许完全省略。缺失字段不要填零 |
+| `calculated`、`rules` | 旧日志里的这些值不作为依据，工具会重新计算 |
+| `unmeasured` | 结果中没有对应实测值的字段 |
 
-## 退出码和范围
+整数用 JSON 整数，布尔值用 `true` 和 `false`，也接受“是”和“否”。枚举直接写标签。字段不适用时用字符串 `"na"`。若枚举本身有“不适用”这一项，`"不适用"` 或 `"结果.不适用"` 表示业务值，其中 `结果` 是枚举类型名。后继写 `next(字段)`，也接受 `后字段`，同一字段只能出现一次。
+
+文件名、字段和枚举支持日文浊音和现代韩文音节的组合或分解形式。原文保留原样。非法输入、未知字段和重复键会导致读取失败。批量计算按输入去重，输出仍按记录顺序排列。比较时分开记录规格未定和实测不符。
+
+`coverage` 默认统计规格中的 `case`，加 `--observations` 后只统计观测。`--imports` 包含引入的字段。状态覆盖从初态遍历，超出预算时标记为未完成。待选解释和合规候选需要另外检查。
+
+## 退出码
 
 | 退出码 | 含义 |
 | --- | --- |
@@ -134,8 +198,12 @@ python scripts/review.py batch delivery assets/examples/delivery_observations.js
 | 1 | 解析、文件、依赖、结构映射或求解失败，不得声称检查通过 |
 | 2 | check、impact、regress、change、mutate、coverage、feasible、audit 使用 `--strict` 后有反例、待确认、未完成或没有已声明的关联。finite 超预算也会返回 2。命令参数填写错误时先看提示 |
 
-`--strict` 是机器检查的退出策略。变异测试有未覆盖变化、只跑了部分计划、缺清单或有未决基准时不会返回严格通过。覆盖检查报告的是样本范围，不替代规则检查。批量命令的 `differences` 需要调用者自行读取。它不能批准需求、保证原意无误或验证游戏实现。带假设、待定、待选的专题可能依然适合讨论。给人看报告时标明具体原因。
+自动化调用时，普通模式的 0 只说明命令执行完成。`batch` 需要单独读取 `differences`。变异计划只完成一部分、基准未决、缺少清单或发现验收遗漏时，`mutate --strict` 不会通过。
 
-## 项目内自检
+## 检查 Skill 自身
 
-安装依赖后在 Skill 根目录运行 `python -m unittest discover -s tests -t . -v`。样例中故意包含错误，测试要求相应命令能找到它们。无需游戏工程、网站、账号或模型服务。
+```bash
+python -m unittest discover -s tests -t . -v
+```
+
+部分内置规格故意留有错误。测试会核对工具能否找到这些错误，不需要启动游戏。
