@@ -3,4 +3,4 @@ import chest
 fact P6 "新提案只在本次连接期间保留领取状态。"
 remove W [P6] R3
 rule R5 [P6]
-    后有领取记录 = if(事件 == 断线, false, 有领取记录 || 本次发放)
+    next(有领取记录) = if(事件 == 断线, false, 有领取记录 || 本次发放)

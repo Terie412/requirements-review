@@ -296,18 +296,7 @@ def compare(before, after):
 
     oldrows = lines(before)
     newrows = lines(after)
-    old_keys, new_keys = before.clause_keys(), after.clause_keys()
-
-    def revised(old, new, k):
-        if k not in old or k not in new:
-            return True
-        if old[k] == new[k]:
-            return False
-        if bool(before.named[k].source) == bool(after.named[k].source):
-            return True
-        return old_keys[k] != new_keys[k]
-
-    changed = sorted(k for k in set(oldrows) | set(newrows) if revised(oldrows, newrows, k))
+    changed = sorted(k for k in set(oldrows) | set(newrows) if oldrows.get(k) != newrows.get(k))
     fields = {s.rules[k].out for s in (before, after) for k in changed if k in s.rules}
     for s in (before, after):
         fields.update(k for k, c in s.applicability.items() if c.key in changed)
@@ -388,7 +377,7 @@ def compare(before, after):
         changes=changed,
         results=report,
         queries=a.queries + b.queries,
-        obligations=sorted(k for k in set(ac) | set(bc) if revised(ac, bc, k)),
+        obligations=sorted(k for k in set(ac) | set(bc) if ac.get(k) != bc.get(k)),
         excluded=before.pretty(less) if less is not None else None,
         extra=after.pretty(more) if more is not None else None,
     )

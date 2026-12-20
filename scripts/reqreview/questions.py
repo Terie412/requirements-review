@@ -9,6 +9,7 @@ import z3 as z
 
 from .finite import assess, assignments
 from .logic import AND, Logic
+from .syntax import clause, quoted
 from .terms import Invalid, need
 
 
@@ -34,7 +35,12 @@ def contrast(s, budget=64):
         law = z.And(set_expr(q, left), fix(q.legal, right))
         if not q.query(law):
             out.append(
-                dict(left=s.pretty(left), right=s.pretty(right), status="没有共同输入", differences=[])
+                dict(
+                    left=s.pretty(left),
+                    right=s.pretty(right),
+                    status="没有共同输入",
+                    differences=[],
+                )
             )
             continue
         diffs = []
@@ -78,12 +84,14 @@ def contrast(s, budget=64):
 def rules_cover(s):
     """Trace identified facts to decisions and distinguish narrative-only statements."""
     use = {k: [] for k in s.facts}
-    for x in list(s.rules.values()) + s.where + s.checks + s.criteria + list(s.applicability.values()):
+    for x in (
+        list(s.rules.values()) + s.where + s.checks + s.criteria + list(s.applicability.values())
+    ):
         for r in x.refs:
             use[r].append(x.key)
     for row in s.amendments.values():
-        _, code, _, refs, _ = row.text.split()
-        for ref in refs.split(","):
+        code, refs, _ = clause(row.text)
+        for ref in refs:
             use[ref].append(code)
     for effect in s.effects:
         for r in effect["refs"]:
@@ -96,6 +104,6 @@ def rules_cover(s):
             for ref in info["refs"]:
                 use[ref].append(k)
     return [
-        dict(id=k, kind=v.kind, text=v.text.split(" ", 2)[2], where=v.loc, linked=use[k])
+        dict(id=k, kind=v.kind, text=quoted(v.text.split(" ", 2)[2]), where=v.loc, linked=use[k])
         for k, v in s.facts.items()
     ]

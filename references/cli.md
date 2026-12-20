@@ -4,7 +4,7 @@
 
 ## 运行环境
 
-使用 Python 3.11 或更新版本。标准库支持 `list`、`migrate`、`validate`、`ask`、`batch`、`finite`、`pack`。完整分析需要 Z3、Hypothesis 和 sortedcontainers。优先使用已有 Python 环境。缺包时如允许安装，从 Skill 根目录执行以下命令即可将依赖限制在本地。
+使用 Python 3.11 或更新版本。标准库支持 `list`、`validate`、`ask`、`batch`、`finite`、`pack`。完整分析需要 Z3、Hypothesis 和 sortedcontainers。优先使用已有 Python 环境。缺包时如允许安装，从 Skill 根目录执行以下命令即可将依赖限制在本地。
 
 ```bash
 python -m pip install --target .deps -r scripts/requirements.txt
@@ -24,9 +24,8 @@ python scripts/review.py check welcome
 
 | 命令 | 读取的内容与给出的证据 |
 | --- | --- |
-| `migrate FILE --out 新目录` | 按入口逐个核对类型、规则、依据、候选和所有承诺，输出 DSL 0.3 副本 |
 | `validate FILE` | 解析所有依赖并核对名称、结构、单位、表达式类型。通过不说明业务要求成立 |
-| `ask FILE 字段=值 ...` | 一组具体输入的结果和命中条款。要给全输入、当前状态、待选口径或候选值。它本身不证明这组状态可达 |
+| `ask FILE 字段=值 ...` | 一组具体输入的结果和命中条款。单点命令中的判断可用 `true`、`false` 或“是”“否”。要给全输入、当前状态、待选口径或候选值。它本身不证明这组状态可达 |
 | `audit FILE` | 复查编写质量、核对原话与条款的双向记录 |
 | `mutate FILE` | 在内存中逐处试改，区分能报警、有差异未报警、等价、不确定等情况 |
 | `feasible FILE --profile BINDING [--catalog TABLE]` | 对照独立的 TOML 检查决定时的信息、时钟、连续应对、必选设备和联合预算 |
@@ -59,21 +58,6 @@ python scripts/review.py regress fees fees_v2 --strict
 - `impact` 未给 `--index` 时，内置短名使用示例清单，实际文件使用其所在目录的 current.list。清单中的规格从清单所在目录读取。若两处有同名模块，正文须一致。外部项目绝不默认借用示例清单。
 - `diff` 与 `regress` 要求同名同域的输入与状态、相同初态。候选集合需分开核对。回归若遇到旧承诺所依赖字段消失、数据类型变化或编号被挪用，先处理映射。回归检查使用各版本自身的限定，范围改变会单列，不能凭剩余输入都通过就认为等价。
 - `check`、`impact`、`diff`、`regress`、`change`、`mutate`、`coverage`、`feasible` 和 `audit` 支持 `--json`。`feasible` 的专用字段见下节。检查完整性时关注 `status`、`issues`、`questions`、`assumptions`、`readings`、`temporal`、`effects`。有状态时 `smt.issues` 可能包含从起点走不到的状态，先查看 `temporal.failures` 和有界路径。
-
-## 从中文规格迁移到 DSL 0.3
-
-可以在同一目录让新版引用旧版，旧版也可引用新版。只维护现有文件时无需迁移。新文件按 [DSL 0.3](dsl.md) 编写。单点命令中的判断可用 `true`、`false` 或“是”“否”。`batch` 与 `coverage` 的 JSON 格式不变。
-
-```bash
-python scripts/review.py migrate specs/current.list --out converted
-python scripts/review.py diff specs/guard.req converted/guard.req --json
-python scripts/review.py regress specs/guard.req converted/guard.req --json
-python scripts/review.py ask welcome 发放成功=false
-```
-
-示意项目中有 specs/current.list 和 guard.req。第一个参数也可用单个 .req、已有审查包或内置短名。工具先在内存解析每个入口并对比原始规格及转换结果的类型、表达式树、依据、初始值、验收和后继。出现保留字冲突或无法等价转换时停止，保留原文。输出路径必须尚不存在。目录里只写入口、引用树及传入的清单。其他配置、观测、提案和原始审查记录由原项目保留。更换语法会改变文件摘要与行号，不能把旧审查记录直接当作新版的复核。文件不相同的共享依赖仍要求按各自基准整组核对。
-
-`diff` 比较同名输入的行为，`regress` 重查旧承诺。因输入类型、待选或候选集合而不能直接比较时，分别运行 `check`，核对全部解释、合规集合和时序报告。迁移检查不表示未经确认的需求已被批准，也不会修复现有缺口。
 
 ## 技术可行性与采样边界
 

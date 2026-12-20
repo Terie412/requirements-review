@@ -1,7 +1,6 @@
 """Guard against surface changes that would alter decisions, acceptance or tool evidence."""
 
 import itertools
-import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -14,7 +13,6 @@ from reqreview.regression import regress
 from reqreview.review import inspect, summary
 from reqreview.spec import Spec
 from reqreview.terms import Invalid
-from reqreview.upgrade import checked_files, meaning, migrate
 
 from .test_cli import command
 
@@ -45,7 +43,7 @@ rule R [F] # do not mutate >= 77
     then 结果 = true
 rule N [F] when !一次 then 结果 = false
 case E given 一次=true expect 结果=true""")
-        self.assertIn('true # 中文 "引号" &&', s.docs[0].text)
+        self.assertIn(r"true # 中文 \"引号\" &&", s.docs[0].text)
         self.assertEqual(assess(s, dict(一次=True)).env["结果"], True)
         self.assertIn("then 结果 = true", inspect(s, False)["references"]["R"]["text"])
         entries = list(decisions(s, "d", "all", 1, set()))
@@ -78,18 +76,19 @@ rule C [F] 丙 = if(a != b, !!c, !(b || true值))""")
             self.assertEqual(r["乙"], not a or not b or c)
             self.assertEqual(r["丙"], c if a != b else not (b or d))
 
-    def test_upgrade_does_not_weaken_legacy_negation(self):
-        a = Spec("d", sources={"d": LEGACY})
-        converted = checked_files({"d": a})
-        b = Spec("d", sources=converted)
-        self.assertIn("!(受伤 >= 50)", converted["d"])
-        self.assertEqual(meaning(a), meaning(b))
-        delta = compare(a, b)
-        self.assertEqual([delta["changes"], delta["obligations"]], [[], []])
-        self.assertEqual([r["change"] for r in regress(a, b)["contracts"]], ["保留", "保留"])
-        wrong = Spec("d", sources={"d": converted["d"].replace(">= 50", "> 50", 1)})
-        self.assertEqual(compare(a, wrong)["changes"], ["R"])
-        self.assertEqual(regress(a, wrong)["status"], "有反例")
+    def test_negation_and_regression(self):
+        src = """input 真实 : bool
+unit 生命点
+input 受伤 : 生命点[0..100]
+output 存活 : bool
+rule R [F] 存活 = !(受伤 >= 50) || !真实
+assert P [F] 真实 && 受伤 >= 50 => !存活
+case E given 真实=true,受伤=50 expect 存活=false"""
+        original = parse(src)
+        self.assertEqual(inspect(original, False)["status"], "范围内未见违反")
+        wrong = parse(src.replace(">= 50", "> 50", 1))
+        self.assertEqual(compare(original, wrong)["changes"], ["R"])
+        self.assertEqual(regress(original, wrong)["status"], "有反例")
 
     def test_next_state_and_unreachable_example_diagnostic(self):
         s = parse("""state 能量 : int[0..2] init 2
@@ -156,32 +155,40 @@ assert P [F] any(组, $可用) => count(组, $可用) > 0""")
         self.assertEqual(edits[4].apply(s).expand(), s.expand().replace(">=1", ">1"))
         self.assertEqual(inspect(s, False)["status"], "范围内未见违反")
 
-    def test_mixed_dependencies_and_protected_destination(self):
+    def test_one_syntax_for_modules_imports_and_packets(self):
+        with self.assertRaisesRegex(Invalid, "DSL 关键字"):
+            Spec("d", sources={"d": LEGACY})
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
-            raw = root / "legacy.req"
-            raw.write_text(LEGACY, encoding="utf8")
-            (root / "new.req").write_text(
-                'spec "新入口"\nimport legacy\nexists X [F] 存活\n', encoding="utf8"
-            )
-            index = root / "roots.list"
-            index.write_text("new\nlegacy\n", encoding="utf8")
-            dest = root / "转换后"
-            record = json.loads(command("migrate", index, "--out", dest).stdout)
-            self.assertEqual(record["modules"], 2)
-            self.assertEqual((dest / index.name).read_bytes(), index.read_bytes())
-            self.assertEqual(meaning(load(root / "new.req")), meaning(load(dest / "new.req")))
-            self.assertEqual(raw.read_text("utf8"), LEGACY)
-            self.assertIn("已有文件", command("migrate", index, "--out", dest, code=1).stderr)
-            raw.write_text(LEGACY.replace("真实", "true"), encoding="utf8")
-            with self.assertRaises(Invalid):
-                migrate(raw, root / "failed")
-            self.assertFalse((root / "failed").exists())
+            path = root / "old.req"
+            path.write_text(LEGACY, encoding="utf8")
+            current = root / "entry.req"
+            current.write_text('spec "组合"\nimport old\n', encoding="utf8")
+            packet = root / "packet.txt"
+            packet.write_text("# 模块 old.req\n" + LEGACY, encoding="utf8")
+            for file in (path, current, packet):
+                with self.subTest(file=file), self.assertRaisesRegex(Invalid, "old.req:1"):
+                    load(file)
+            self.assertNotIn("migrate", command("--help").stdout)
 
-    def test_english_cli_and_old_identifiers(self):
+    def test_no_localized_syntax_aliases(self):
+        for src in [
+            "output x : 判断\nrule R [F] x = true",
+            "output x : 整数[1..3]\nrule R [F] x = 1",
+            "output x : int[1..3]\nrule R [F] x = 最大(1,2)",
+            "output x : bool\nrule R [F] x = 是",
+            "input x : bool\noutput y : bool\nrule R [F] y = x 且 true",
+            "state x : bool init 否\nrule R [F] next(x) = true",
+            "state x : bool init false\nrule R [F] 后x = true",
+            "state x : bool init false\nrule R [F] next(x) = true\nassert P [F] 后x",
+            "input x : bool\noutput y : bool\nrule R [F] y = x\ncase E given x=是 expect y=true",
+            "input x : bool\noutput y : bool\nrule R [F] y = x\ncase E given x=true expect y=否",
+        ]:
+            with self.subTest(src=src), self.assertRaises(Invalid):
+                parse(src)
+
+    def test_cli_observations_remain_readable(self):
         self.assertEqual(
             command("ask", "welcome", "发放成功=false").stdout,
             command("ask", "welcome", "发放成功=否").stdout,
         )
-        legacy = Spec("d", sources={"d": LEGACY.replace("真实", "true")})
-        self.assertIn("true", legacy.inputs)

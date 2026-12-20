@@ -68,7 +68,7 @@ def objectives(s, include):
         for child in rule.children:
             active = both(active, neg(child.cond))
         if rule.row.kind == "分档":
-            key = rule.row.text.split(" 以 ")[1].split()[0]
+            key = rule.tier_input
             domain = s.sources[key]
             for level in domain.values():
                 cond = Term(

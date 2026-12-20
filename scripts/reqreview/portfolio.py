@@ -1,5 +1,7 @@
 """Find the actual users of shared requirements. No directory-wide conflation of alternatives."""
 
+import json
+
 from .logic import Unknown, compare
 from .packet import DEFAULT, pack, roots
 from .regression import regress
@@ -35,7 +37,7 @@ def combine(baseline, proposal):
     name = "joint_" + baseline.name
     need(name not in files, "组合名重复")
     files[name] = (
-        f"专题 {baseline.title} · 提案合并审查\n引入 {baseline.name}\n引入 {proposal.name}\n"
+        f"spec {json.dumps(baseline.title + ' · 提案合并审查', ensure_ascii=False)}\nimport {baseline.name}\nimport {proposal.name}\n"
     )
     return Spec(name, sources=files)
 

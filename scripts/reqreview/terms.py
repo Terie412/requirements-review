@@ -173,8 +173,16 @@ OPS = {
     ast.Gt: "gt",
     ast.GtE: "ge",
 }
-FUN = {"最小": "min", "最大": "max", "绝对值": "abs", "如果": "if", "蕴含": "implies"}
+FUN = {"min": "min", "max": "max", "abs": "abs", "__if": "if", "implies": "implies"}
 RESERVED = set(FUN) | {
+    "true",
+    "false",
+    "na",
+    "next",
+    "if",
+    "any",
+    "all",
+    "count",
     "是",
     "否",
     "总是",
@@ -217,7 +225,7 @@ def expression_tree(cooked):
     return ast.parse(cooked, mode="eval").body
 
 
-def parse_expr(raw, domains, enums, expected=None, scales=None):
+def parse_expr(raw, domains, enums, expected=None, scales=None, states=()):
     need(0 < len(raw) <= 650, "表达式为空或过长")
     literals = {lab: (kind, i) for kind, dom in enums.items() for i, lab in enumerate(dom.labels)}
 
@@ -242,10 +250,11 @@ def parse_expr(raw, domains, enums, expected=None, scales=None):
             return Term("val", LITERAL, value=n.value)
         if type(n) is ast.Name:
             k = n.id
-            if k in ("是", "否", "总是"):
-                return Term("val", BOOL, value=k != "否")
+            if k in ("true", "false"):
+                return Term("val", BOOL, value=k == "true")
             if k in literals:
                 return Term("val", literals[k][0], value=literals[k][1])
+            need(not (k.startswith("后") and k[1:] in states), "后继请写 next(" + k[1:] + ")")
             need(k in domains, "未声明的词 " + k)
             return Term("var", domains[k].kind, value=k)
         if type(n) is ast.BoolOp:
@@ -255,12 +264,12 @@ def parse_expr(raw, domains, enums, expected=None, scales=None):
         if type(n) is ast.UnaryOp:
             a = walk(n.operand)
             if type(n.op) is ast.Not:
-                need(a.kind == BOOL, "非需要一个判断")
+                need(a.kind == BOOL, "! 需要一个判断")
                 return Term("not", BOOL, (a,))
             need(type(n.op) is ast.USub and numeric(a.kind), "不支持此一元操作")
             return Term("neg", a.kind, (a,))
         if type(n) is ast.Compare:
-            need(len(n.ops) == 1 and type(n.ops[0]) in OPS, "请把连续比较拆成两句，用且连接")
+            need(len(n.ops) == 1 and type(n.ops[0]) in OPS, "请把连续比较拆成两句，用 && 连接")
             a, b = walk(n.left), walk(n.comparators[0])
             kind = unify(a.kind, b.kind)
             op = OPS[type(n.ops[0])]
@@ -289,6 +298,16 @@ def parse_expr(raw, domains, enums, expected=None, scales=None):
                 kind = unify(a.kind, b.kind)
             return Term(op, kind, (a, b))
         if type(n) is ast.Call:
+            if isinstance(n.func, ast.Name) and n.func.id == "next":
+                need(
+                    len(n.args) == 1
+                    and not n.keywords
+                    and isinstance(n.args[0], ast.Name)
+                    and n.args[0].id in states,
+                    "next 只接受已声明的状态名",
+                )
+                k = "后" + n.args[0].id
+                return Term("var", domains[k].kind, value=k)
             if type(n.func) is ast.Name and scales and n.func.id in scales:
                 scale = scales[n.func.id]
                 need(len(n.args) == 1 and not n.keywords, "换算只接受一项")
@@ -308,13 +327,13 @@ def parse_expr(raw, domains, enums, expected=None, scales=None):
                 return Term("div", k, (val, num(d)))
             need(
                 type(n.func) is ast.Name and n.func.id in FUN and not n.keywords,
-                "未定义的函数，只允许最小、最大、绝对值、如果、蕴含",
+                "未定义的函数，请用 min、max、abs、if、implies 或已声明的换算",
             )
             op = FUN[n.func.id]
             args = tuple(map(walk, n.args))
             need(len(args) == {"if": 3, "abs": 1}.get(op, 2), "函数的参数个数不对")
             if op == "if":
-                need(args[0].kind == BOOL, "如果的首项必须是判断")
+                need(args[0].kind == BOOL, "if 的首项必须是判断")
                 kind = unify(args[1].kind, args[2].kind)
             elif op == "implies":
                 need(all(t.kind == BOOL for t in args), "蕴含两边都需要判断")
@@ -326,13 +345,12 @@ def parse_expr(raw, domains, enums, expected=None, scales=None):
         raise Invalid("不支持的表达式结构 " + type(n).__name__)
 
     # No object access, Python runtime calls, substitutions inside an identifier or implicit conversions.
-    cooked = re.sub(r"\b(且|或|非)\b", lambda m: {"且": "and", "或": "or", "非": "not"}[m[1]], raw)
     need(
-        re.fullmatch(r"[\u4e00-\u9fffA-Za-z0-9_(), +*/%<>=!-]+", cooked) and "**" not in cooked,
+        re.fullmatch(r"[\u4e00-\u9fffA-Za-z0-9_(), +*/%<>=!-]+", raw) and "**" not in raw,
         "表达式含有未定义的符号",
     )
     try:
-        expr = walk(expression_tree(cooked))
+        expr = walk(expression_tree(raw))
     except (SyntaxError, RecursionError, ValueError) as exc:
         raise Invalid(f"无法解析 {raw} ({exc})") from exc
     if expected:

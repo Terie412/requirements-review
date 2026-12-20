@@ -8,8 +8,8 @@ fact D2 "外来命中可以反弹，反弹本身不能再反弹。"
 fact D3 "一笔外来命中引起的回应最终会结束。"
 rule A [D1]
     when 来源记录 == 首次命中
-    then 后来源记录 = 甲的反弹
+    then next(来源记录) = 甲的反弹
 rule B [D2]
     when 来源记录 != 首次命中
-    then 后来源记录 = 已结清
+    then next(来源记录) = 已结清
 eventually End [D3] when 来源记录 == 首次命中 then 来源记录 == 已结清

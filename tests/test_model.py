@@ -11,7 +11,11 @@ from .test_language import model, result
 
 class Paths(unittest.TestCase):
     def test_safety(self):
-        for name, k, n in [("double_spend", "B17", 2), ("chest_lost", "P4", 4), ("time_bug", "T11", 5)]:
+        for name, k, n in [
+            ("double_spend", "B17", 2),
+            ("chest_lost", "P4", 4),
+            ("time_bug", "T11", 5),
+        ]:
             s = Spec(name)
             data = result(s)
             a = data["temporal"]["failures"]["违反不变条件/" + k]
@@ -53,7 +57,10 @@ class Paths(unittest.TestCase):
             self.assertNotIn("承诺未兑现/" + key, explore(Spec(good))["failures"])
 
     def test_initial_state(self):
-        s = model("状态 x : 判断 初始 否\n规则 R 据 A 当 总是 则 后x = 是\n始终 Q 据 A 要求 x")
+        s = model("""state x : bool init false
+rule R [A]
+    next(x) = true
+always Q [A] x""")
         r = result(s)
         self.assertEqual(r["bounded"]["checks"]["Q"]["witness"], 0)
         self.assertEqual(r["temporal"]["failures"]["违反不变条件/Q"]["path"], [])
@@ -67,7 +74,9 @@ class Paths(unittest.TestCase):
 
     def test_unwritten_transition(self):
         s = model(
-            "状态 x : 判断 初始 否\n待定 Q 据 A 当 总是 问 后x | 以后是否变化？\n可达 E 据 A 要求 x"
+            """state x : bool init false
+pending Q [A] when true ask next(x) "以后是否变化？"
+reachable E [A] x"""
         )
         r = result(s)
         self.assertEqual(r["status"], "检查未完成")
@@ -76,7 +85,11 @@ class Paths(unittest.TestCase):
 
     def test_dead_end_without_response(self):
         s = model(
-            "状态 x : 判断 初始 否\n限定 L 据 A 要求 非 x\n规则 R 据 A 当 总是 则 后x = 是\n终须 Q 据 A 若 x 最终 非 x"
+            """state x : bool init false
+constraint L [A] !x
+rule R [A]
+    next(x) = true
+eventually Q [A] when x then !x"""
         )
         r = explore(s)["failures"]
         self.assertIn("无后继/终点", r)
@@ -100,7 +113,11 @@ class Paths(unittest.TestCase):
     def test_temporal_no_changing_reading(self):
         with self.assertRaises(Invalid):
             model(
-                "状态 x : 判断 初始 否\n枚举 口径 = 甲 | 乙\n待选 版本 据 A : 口径 | 选谁\n规则 R 据 A 当 总是 则 后x = 版本 == 甲"
+                """state x : bool init false
+enum 口径 = 甲 | 乙
+option 版本 [A] : 口径 "选谁"
+rule R [A]
+    next(x) = 版本 == 甲"""
             )
 
     def test_no_reserved_actions(self):

@@ -42,7 +42,6 @@ def arguments(argv=None):
     commands = parser.add_subparsers(dest="mode", required=True)
     for name, help_text in {
         "list": "查看内置示例",
-        "migrate": "将旧规格转为 DSL 0.3，经语义核对后写入新目录",
         "validate": "检查语法、类型、单位、引用和循环依赖",
         "ask": "分析一组指定输入",
         "batch": "批量计算单步结果，可选比对 JSON 观测",
@@ -62,8 +61,6 @@ def arguments(argv=None):
         if name == "list":
             continue
         p.add_argument("file", help="完整 .req 路径、.txt 审查包路径，或内置示例的短名")
-        if name == "migrate":
-            p.add_argument("--out", required=True, type=Path, help="新目录，保留原文件")
         if name in ("mutate", "coverage"):
             p.add_argument("--imports", action="store_true", help="同时统计引入的规则或字段")
         if name == "batch":
@@ -298,11 +295,6 @@ def main(argv=None):
     if a.mode == "list":
         for f in sorted(SPEC.glob("*.req")):
             print(f.stem, Spec(f.stem).title)
-        return 0
-    if a.mode == "migrate":
-        from reqreview.upgrade import migrate
-
-        print(render(migrate(a.file, a.out)))
         return 0
     if a.mode == "batch":
         from reqreview.observations import batch

@@ -14,9 +14,10 @@ from .test_language import model
 
 class Authoring(unittest.TestCase):
     def test_declared_range_is_not_a_derived_fact(self):
-        s = model("""输入 已用 : 整数[0..3]
-结论 下一段 : 整数[0..20000]
-规则 R 据 A 当 总是 则 下一段 = 如果(已用<3,已用+1,1)""")
+        s = model("""input 已用 : int[0..3]
+output 下一段 : int[0..20000]
+rule R [A]
+    下一段 = if(已用<3,已用+1,1)""")
         before = s.expand()
         report = audit(s)
         (item,) = report["wideRanges"]
@@ -27,21 +28,26 @@ class Authoring(unittest.TestCase):
         self.assertFalse(audit(Spec("levels"))["wideRanges"])
 
     def test_prompt_for_scope_never_filters_the_shared_topic(self):
-        src = """范围 余额必须为正数。
-输入 余额 : 整数[0..10]
-结论 有效 : 判断
-规则 R 据 A 当 总是 则 有效 = 余额>0"""
+        src = """scope "余额必须为正数。"
+input 余额 : int[0..10]
+output 有效 : bool
+rule R [A]
+    有效 = 余额>0"""
         self.assertEqual(audit(model(src))["scopeQuestions"][0]["input"]["余额"], 0)
-        for suffix in ("限定 L 据 A 要求 余额>0", "适用 P 据 A 仅当 余额>0 才问 有效"):
+        for suffix in ("constraint L [A] 余额>0", "applies P [A] 有效 when 余额>0"):
             self.assertFalse(audit(model(src + "\n" + suffix))["scopeQuestions"])
 
     def test_observer_dependency_and_units(self):
-        s = model("""输入 时长 : 整数[0..10]
-结论 剩余 : 整数[0..10]
-结论 过期 : 判断
-规则 R1 据 A 当 总是 则 剩余 = 10-时长
-规则 R2 据 A 当 总是 则 过期 = 剩余==0
-例子 E 给 时长=10 应 过期=是""")
+        s = model("""input 时长 : int[0..10]
+output 剩余 : int[0..10]
+output 过期 : bool
+rule R1 [A]
+    剩余 = 10-时长
+rule R2 [A]
+    过期 = 剩余==0
+case E
+    given 时长=10
+    expect 过期=true""")
         all_fields = {x["name"]: x for x in audit(s)["fields"]}
         self.assertEqual(all_fields["剩余"]["checks"], ["E"])
         self.assertTrue(all_fields["时长"]["hints"])

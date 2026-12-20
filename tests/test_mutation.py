@@ -21,7 +21,13 @@ class TrialChanges(unittest.TestCase):
 
     def write(self, src):
         p = self.project / "local.req"
-        p.write_text("专题 本地项目\n依据 A 源自约定。\n" + src, encoding="utf8")
+        p.write_text(
+            """spec "本地项目"
+fact A "源自约定。"
+"""
+            + src,
+            encoding="utf8",
+        )
         return p
 
     def test_local_vs_consumer_protection(self):
@@ -36,11 +42,14 @@ class TrialChanges(unittest.TestCase):
         self.assertEqual(row["checks"][1]["paths"], [["pickup", "delivery"]])
 
     def test_template_edit_only_rewrites_one_source_token(self):
-        src = """枚举 组 = 甲 | 乙
-逐个 组 输入 @x2 : 整数[0..10]
-逐个 组 结论 @标记 : 判断
-逐个 组 规则 F3_@ 据 A 当 总是 则 @标记 = @x2>=5 # 第4级>=9
-例子 E4 给 甲x2=5 应 甲标记=是"""
+        src = """enum 组 = 甲 | 乙
+each 组 input @x2 : int[0..10]
+each 组 output @标记 : bool
+each 组 rule F3_@ [A]
+    @标记 = @x2>=5 # 第4级>=9
+case E4
+    given 甲x2=5
+    expect 甲标记=true"""
         s = model(src)
         edits = list(decisions(s, "t", "all", 1, []))
         self.assertEqual(len(edits), 3)
@@ -50,10 +59,13 @@ class TrialChanges(unittest.TestCase):
         self.assertTrue(all(e.old in (">=", "5") for e in edits))
 
     def test_durations_and_known_fault_do_not_touch_original_or_assertions(self):
-        p = self.write("""输入 到期 : 判断
-结论 余时 : 整数[0..6000]
-规则 S1 据 A 当 总是 则 余时 = 如果(到期,0,5000)
-例子 E1 给 到期=是 应 余时=0
+        p = self.write("""input 到期 : bool
+output 余时 : int[0..6000]
+rule S1 [A]
+    余时 = if(到期,0,5000)
+case E1
+    given 到期=true
+    expect 余时=0
 """)
         old = p.read_bytes()
         d = mutate(p, kind="number", step=1000, rules=["local.S1"])
@@ -62,7 +74,10 @@ class TrialChanges(unittest.TestCase):
         self.assertEqual(item["witness"]["after"], 4000)
         self.assertEqual(p.read_bytes(), old)
         p.write_text(
-            p.read_text("utf8") + "保证 G 据 A 要求 蕴含(非 到期,余时==5000)\n", encoding="utf8"
+            p.read_text("utf8")
+            + """assert G [A] !到期 => 余时==5000
+""",
+            encoding="utf8",
         )
         q = mutate(p, kind="number", step=1000)
         (item,) = [x for x in q["results"] if x["new"] == "4000"]
@@ -71,24 +86,27 @@ class TrialChanges(unittest.TestCase):
         self.assertEqual(len(list(self.project.iterdir())), 1)
 
     def test_numeric_shortcut_is_only_positive_evidence(self):
-        p = self.write("""输入 x : 整数[0..100]
-结论 y : 整数[0..100]
-规则 N 据 A 当 总是 则 y = 如果(x==47,8,0)""")
+        p = self.write("""input x : int[0..100]
+output y : int[0..100]
+rule N [A]
+    y = if(x==47,8,0)""")
         rows = mutate(p, kind="number")["results"]
         rare = next(r for r in rows if r["old"] == "8" and r["new"] == "7")
         self.assertEqual(rare["witness"]["input"], {"x": 47})
         self.assertEqual(rare["outcome"], "survived")
-        p = self.write("""输入 x : 整数[0..100]
-结论 y : 整数[0..500]
-规则 N 据 A 当 总是 则 y = x*3""")
+        p = self.write("""input x : int[0..100]
+output y : int[0..500]
+rule N [A]
+    y = x*3""")
         with patch("reqreview.mutation.compare", side_effect=Unknown("不应需要全域求解")):
             rows = mutate(p, kind="number")["results"]
         self.assertTrue(all(r["outcome"] == "survived" and r["witness"] for r in rows))
 
     def test_realistic_domains_stop_an_extra_action(self):
-        text = """输入 已用 : 整数[0..3]
-结论 下一段 : 整数[1..3]
-规则 R 据 A 当 总是 则 下一段 = 如果(已用<3,已用+1,1)"""
+        text = """input 已用 : int[0..3]
+output 下一段 : int[1..3]
+rule R [A]
+    下一段 = if(已用<3,已用+1,1)"""
         p = self.write(text)
         (row,) = mutate(p, kind="boundary")["results"]
         self.assertEqual(row["outcome"], "caught")
@@ -97,32 +115,38 @@ class TrialChanges(unittest.TestCase):
         self.assertEqual(d["counts"]["survived"], 1)
 
     def test_equivalent_vs_unreachable(self):
-        p = self.write("""输入 x : 整数[0..3]
-结论 得分 : 整数[0..3]
-规则 M 据 A 当 总是 则 得分 = 如果(x<1,x,x)""")
+        p = self.write("""input x : int[0..3]
+output 得分 : int[0..3]
+rule M [A]
+    得分 = if(x<1,x,x)""")
         self.assertEqual(mutate(p, kind="boundary")["counts"]["equivalent"], 1)
-        p = self.write("""状态 x : 整数[0..1] 初始 0
-结论 触发 : 判断
-规则 B 据 A 当 总是 则 触发 = x>=1
-规则 S 据 A 当 总是 则 后x = x""")
+        p = self.write("""state x : int[0..1] init 0
+output 触发 : bool
+rule B [A]
+    触发 = x>=1
+rule S [A]
+    next(x) = x""")
         (item,) = mutate(p, kind="boundary")["results"]
         self.assertEqual(item["outcome"], "unreachable")
         self.assertIsNone(item["witness"])
 
     def test_path_to_first_difference(self):
-        p = self.write("""状态 时刻 : 整数[0..5] 初始 0
-规则 S 据 A 当 总是 则 后时刻 = 最小(5,时刻+1)
-结论 开放 : 判断
-规则 R 据 A 当 总是 则 开放 = 时刻>=3""")
+        p = self.write("""state 时刻 : int[0..5] init 0
+rule S [A]
+    next(时刻) = min(5,时刻+1)
+output 开放 : bool
+rule R [A]
+    开放 = 时刻>=3""")
         (item,) = mutate(p, kind="boundary")["results"]
         self.assertEqual(item["outcome"], "survived")
         self.assertEqual(item["witness"]["input"], {"时刻": 3})
         self.assertEqual(len(item["witness"]["path"]), 4)
 
     def test_invalid_changes_and_existing_problems_do_not_count_as_catches(self):
-        p = self.write("""输入 x : 整数[0..2]
-结论 y : 整数[0..2]
-规则 R 据 A 当 总是 则 y = x//1""")
+        p = self.write("""input x : int[0..2]
+output y : int[0..2]
+rule R [A]
+    y = x//1""")
         r = mutate(p, kind="number")
         self.assertEqual(r["counts"]["invalid"], 1)
         self.assertEqual(r["status"], "检查未完成")
@@ -135,22 +159,24 @@ class TrialChanges(unittest.TestCase):
         self.assertEqual(r["status"], "检查未完成")
 
     def test_single_input_influence_is_still_checked_for_variants(self):
-        p = self.write("""输入 x : 整数[0..5]
-结论 重试 : 判断
-规则 R 据 A 当 总是 则 重试 = x>=5
-影响 I 据 A 只改 x 应能改变 重试""")
+        p = self.write("""input x : int[0..5]
+output 重试 : bool
+rule R [A]
+    重试 = x>=5
+effect I [A] x changes 重试""")
         (item,) = mutate(p, kind="boundary")["results"]
         self.assertEqual(item["outcome"], "caught")
         self.assertEqual(item["checks"][0]["regression"], ["I"])
 
     def test_conversion_used_in_constraints_cannot_rewrite_its_own_oracle(self):
-        p = self.write("""单位 天 点
-输入 时长 : 天[1..3]
-结论 积分 : 点[0..20]
-换算 翻倍 据 A 从 天 到 点 乘 2 除 1 向下
-限定 L 据 A 要求 翻倍(时长)==2
-规则 R 据 A 当 总是 则 积分 = 翻倍(时长)
-保证 G 据 A 要求 积分==翻倍(时长)""")
+        p = self.write("""unit 天 点
+input 时长 : 天[1..3]
+output 积分 : 点[0..20]
+convert 翻倍 [A] 天 -> 点 * 2 / 1 floor
+constraint L [A] 翻倍(时长)==2
+rule R [A]
+    积分 = 翻倍(时长)
+assert G [A] 积分==翻倍(时长)""")
         report = mutate(p, rules=["翻倍"], kind="number")
         (v,) = [x for x in report["results"] if x["new"] == "3"]
         self.assertEqual(v["outcome"], "caught")

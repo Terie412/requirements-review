@@ -19,19 +19,31 @@ class WholeModule(unittest.TestCase):
         self.old = self.root / "rate.req"
         self.new = self.root / "candidate" / "rate.req"
         self.new.parent.mkdir()
-        base = """专题 提现
-输入 金额 : 整数[1..100]
-依据 A 约定。
-结论 达标 : 判断
-规则 O 据 A 当 总是 则 达标 = 金额>=30
+        base = """spec "提现"
+input 金额 : int[1..100]
+fact A "约定。"
+output 达标 : bool
+rule O [A]
+    达标 = 金额>=30
 """
         self.old.write_text(base, encoding="utf8")
         self.new.write_text(base.replace(">=30", ">30"), encoding="utf8")
         self.mid = self.root / "bridge.req"
-        self.mid.write_text("专题 中间层\n引入 rate\n", encoding="utf8")
+        self.mid.write_text(
+            """spec "中间层"
+import rate
+""",
+            encoding="utf8",
+        )
         self.consumer = self.root / "user.req"
         self.consumer.write_text(
-            "专题 奖励\n引入 bridge\n例子 E 给 金额=30 应 达标=是\n", encoding="utf8"
+            """spec "奖励"
+import bridge
+case E
+    given 金额=30
+    expect 达标=true
+""",
+            encoding="utf8",
         )
         (self.root / "other.req").write_text(base, encoding="utf8")
         self.index = self.root / "current.list"
@@ -77,7 +89,13 @@ class WholeModule(unittest.TestCase):
         root = self.new.parent / "bridge.req"
         root.write_text(self.mid.read_text("utf8"), encoding="utf8")
         (self.root / "sibling.req").write_text(
-            "专题 另一入口\n引入 rate\n例子 X 给 金额=30 应 达标=是\n", encoding="utf8"
+            """spec "另一入口"
+import rate
+case X
+    given 金额=30
+    expect 达标=true
+""",
+            encoding="utf8",
         )
         self.index.write_text("sibling\nuser\n", encoding="utf8")
         r = replace_review(self.mid, root)

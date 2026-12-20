@@ -16,8 +16,7 @@ description: 把自然语言需求转写成独立于实现的 .req 规格（英�
 
 ## 写规格时
 
-新文件默认采用 [DSL 0.3](references/dsl.md)。用 `spec`、`fact`、`input`、`output`、`rule`、`case` 和 `&& || ! =>` 表达结构，保留原始业务名称和中文说明。标题和事实说明用双引号。顶层从首列开始，续行缩进。先读 [welcome.req](assets/examples/welcome.req) 与相应专题示例。状态后继可写 `next(能量)`。JSON 观测保持 `后能量` 和布尔值。状态题中的 `case` 需从初态可达，异常前态用单步 `assert` 或 `ask` 核对。
-维护旧文件时沿用原语法。允许跨文件引用 0.2 和 0.3，单文件不混用。用户要求迁移时用 `migrate 文件或清单 --out 新目录`，保留旧版基准，再核对行为、回归和审查材料。
+所有 `.req` 文件统一采用 [DSL](references/dsl.md)。用 `spec`、`fact`、`input`、`output`、`rule`、`case` 和 `&& || ! =>` 表达结构，保留原始业务名称和中文说明。标题和事实说明用双引号。顶层从首列开始，续行缩进。先读 [welcome.req](assets/examples/welcome.req) 与相应专题示例。状态后继写成 `next(能量)`。JSON 观测保持 `后能量` 和布尔值。状态题中的 `case` 需从初态可达，异常前态用单步 `assert` 或 `ask` 核对。
 
 ## 一次完整评审
 

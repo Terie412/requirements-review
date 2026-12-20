@@ -14,13 +14,13 @@ fact B4 "有效资格永远有足够的余额兑现。没有资格的申请者�
 
 rule B10 [B1]
     when 选择 == 申请
-    then 后有资格 = 余额 >= 3
+    then next(有资格) = 余额 >= 3
 rule B11 [B2]
     when 选择 == 插入技能
-    then 后有资格 = 有资格
+    then next(有资格) = 有资格
 rule B12 [B3]
     when 选择 == 兑现 || 选择 == 取消
-    then 后有资格 = false
+    then next(有资格) = false
 rule B13 [B1, B3]
     when 选择 == 申请 || 选择 == 取消
     then 本次花费 = 0
@@ -31,9 +31,9 @@ rule B15 [B3]
     when 选择 == 兑现
     then 本次花费 = if(有资格 && 余额 >= 3, 3, 0)
 rule B16 [B1, B2, B3]
-    后余额 = 余额 - 本次花费
+    next(余额) = 余额 - 本次花费
 always B17 [B4] 有资格 => 余额 >= 3
 reachable B18 [B4] 有资格
 case B19
     given 选择=申请, 余额=4, 有资格=false
-    expect 后有资格=true, 后余额=4
+    expect next(有资格)=true, next(余额)=4

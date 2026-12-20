@@ -7,7 +7,21 @@ from dataclasses import dataclass, field
 from math import prod
 from pathlib import Path
 
-from .groups import expand_rows
+from .groups import aggregate, expand_rows
+from .syntax import (
+    EFFECT,
+    MODES,
+    PAIR,
+    ROUNDING,
+    TYPES,
+    clause,
+    expression,
+    field_name,
+    match,
+    quoted,
+    statements,
+)
+from .syntax import name as check_name
 from .terms import BOOL, FUN, SCALAR, Domain, Invalid, Term, ident, need, parse_expr
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -20,12 +34,12 @@ class Row:
     module: str
     line: int
     kind: str
-    source: str = ""
-    end: int = 0
+    source: str
+    end: int
 
     @property
     def display(self):
-        return self.source or self.text
+        return self.source
 
     @property
     def loc(self):
@@ -43,6 +57,7 @@ class Rule:
     parent: str = ""
     question: str = ""
     children: list = field(default_factory=list)
+    tier_input: str = ""
 
 
 @dataclass
@@ -93,28 +108,14 @@ def read_tree(name, folder=SPEC, sources=None):
             raw = sources[n]
         else:
             raw = folder.read(n)
-        local = []
         body = raw.splitlines()
-        first = next((t.strip() for t in body if t.strip() and not t.lstrip().startswith("#")), "")
         if "# 模块 " in raw:
             for i, full in enumerate(body, 1):
                 need(
                     not full.startswith("# 模块 "),
                     f"{n}.req:{i} “# 模块 ”只用于独立审查包的文件边界",
                 )
-        if re.match("[a-zA-Z]", first):
-            from .syntax import statements
-
-            for start, end, text, source in statements(body, n):
-                local.append(Row(text, n, start, text.partition(" ")[0], source, end))
-        else:
-            for i, full in enumerate(body, 1):
-                line = full.split("#", 1)[0].strip()
-                if not line:
-                    continue
-                kind, space, tail = line.partition(" ")
-                need(space and tail.strip(), f"{n}.req:{i} 语句缺少内容")
-                local.append(Row(line, n, i, kind))
+        local = [Row(*args) for args in statements(body, n)]
         for row in local:
             if row.kind == "引入":
                 visit(row.text.split(" ", 1)[1].strip(), path + [n])
@@ -165,8 +166,7 @@ class Spec:
             need(k not in self.named and k not in self.domains, "条目编号重复或与字段重名 " + k)
             self.named[k] = row
 
-        def factrefs(text):
-            refs = tuple(text.split(","))
+        def factrefs(refs):
             for k in refs:
                 need(k in self.facts, "未声明依据 " + k)
             self.used.update(refs)
@@ -182,7 +182,10 @@ class Spec:
             self.origins[key] = where
 
         def expr(raw, kind=BOOL, allowed=None):
-            term = parse_expr(raw, self.domains, self.enums, kind, self.scales)
+            code = expression(raw)
+            if "$" in code or "@" in code or re.search(r"\b(?:any|all|count)\(", code):
+                code = aggregate(code, {k: d.labels for k, d in self.enums.items()})
+            term = parse_expr(code, self.domains, self.enums, kind, self.scales, self.states)
             self.scales_used.update(k for k in self.scales if re.search(r"\b" + k + r" *\(", raw))
             if allowed is not None:
                 need(
@@ -191,40 +194,59 @@ class Spec:
                 )
             return term
 
+        def literal(domain, value):
+            if domain.kind == BOOL:
+                need(value in ("true", "false"), "bool 值请写 true 或 false")
+                return value == "true"
+            return domain.encode(value)
+
+        def type_name(token):
+            need(token not in (BOOL, SCALAR), "内置类型请写 bool 或 int")
+            return TYPES.get(token, token)
+
         def parse_pairs(text, domain):
             values = {}
             for part in text.split(","):
-                k, e, v = part.strip().partition("=")
-                k = k.strip()
-                need(e and k in domain and k not in values, "例子引用了不存在或重复的字段 " + k)
-                if v.strip() == "不适用" and domain is self.outputs:
-                    need(k in self.outputs, "未声明结论")
-                    values[k] = None
+                pair = PAIR.fullmatch(part.strip())
+                need(pair, "case 需要 字段 = 值")
+                field = field_name(pair[1], self.states)
+                need(
+                    field in domain and field not in values,
+                    "case 引用了不存在或重复的字段 " + field,
+                )
+                value = pair[2]
+                if value == "na":
+                    need(domain is self.outputs, "na 只用于 expect")
+                    values[field] = None
                 else:
-                    values[k] = domain[k].encode(v.strip())
+                    values[field] = literal(domain[field], value)
             return values
 
         symbols = set()
         try:
             for row in self.rows:
                 loc = row.loc
-                k, body = row.text.split(" ", 1)
-                body = body.strip()
+                k = row.kind
+                body = row.text.split(" ", 1)[1].strip()
                 if k == "专题":
                     need(row.module not in self.headings, "每份文件只能有一个专题")
+                    body = quoted(body)
                     self.headings[row.module] = body
                     if row.module == name:
                         self.title = body
                 elif k in ("范围", "意图", "出处", "术语", "引入"):
+                    if k != "引入":
+                        quoted(body)
                     self.docs.append(row)
                 elif k in ("依据", "假设"):
                     code, sp, why = body.partition(" ")
                     need(sp and why.strip(), "需要解释具体的依据或假设")
+                    quoted(why)
                     unique(code, row)
                     self.facts[code] = row
                 elif k == "单位":
                     for u in body.split():
-                        ident(u)
+                        check_name(ident(u))
                         need(
                             u not in self.units and u not in self.enums and u != BOOL,
                             "重复单位或类型 " + u,
@@ -232,7 +254,7 @@ class Spec:
                         self.units.add(u)
                 elif k == "枚举":
                     typename, eq, items = body.partition("=")
-                    typename = ident(typename.strip())
+                    typename = check_name(ident(typename.strip()))
                     need(
                         eq
                         and typename not in self.enums
@@ -240,7 +262,7 @@ class Spec:
                         and typename != BOOL,
                         "枚举类型无效或重复",
                     )
-                    labels = tuple(ident(x.strip()) for x in items.split("|"))
+                    labels = tuple(check_name(ident(x.strip())) for x in items.split("|"))
                     need(
                         len(labels) >= 2
                         and len(set(labels)) == len(labels)
@@ -254,19 +276,20 @@ class Spec:
             for row in self.rows:
                 loc = row.loc
                 if row.kind == "换算":
-                    m = re.fullmatch(
-                        r"换算 (\w+) 据 ([\w,]+) 从 (\w+) 到 (\w+) 乘 (\d+) 除 (\d+) (向上|向下|就近)",
-                        row.text,
+                    label, refs, body = clause(row.text)
+                    check_name(label)
+                    src, dst, a, b, rounding = match(
+                        r"(\w+)\s*->\s*(\w+)\s*\*\s*(\d+)\s*/\s*(\d+) (ceil|floor|nearest)",
+                        body,
+                        "来源单位 -> 目标单位 * 分子 / 分母 floor、ceil 或 nearest",
                     )
-                    need(m, "换算需要给出依据、两种单位、整数比例和取整方式")
-                    label, refs, src, dst, a, b, rounding = m.groups()
+                    src, dst = type_name(src), type_name(dst)
                     unique(label, row)
                     need(
                         src in self.units
                         and dst in self.units
-                        and int(b) > 0
                         and 0 < int(a) <= 10**9
-                        and int(b) <= 10**9,
+                        and 0 < int(b) <= 10**9,
                         "换算单位或比例错误",
                     )
                     self.scales[label] = dict(
@@ -274,41 +297,47 @@ class Spec:
                         dst=dst,
                         mul=int(a),
                         div=int(b),
-                        round=rounding,
+                        round=ROUNDING[rounding],
                         refs=factrefs(refs),
                     )
                     continue
                 if row.kind == "候选":
-                    m = re.fullmatch(r"候选 (\w+) *: *(\w+) (允许多解|必须唯一)", row.text)
-                    need(
-                        m and m[2] in self.enums and not self.choice_name,
-                        "一个专题只允许一个枚举候选字段",
+                    key, ty, mode = match(
+                        r"candidate (\w+)\s*:\s*(\w+) (any|unique)",
+                        row.text,
+                        "candidate 名称 : 枚举 any 或 unique",
                     )
-                    key, ty, mode = m.groups()
+                    check_name(key)
+                    need(
+                        ty in self.enums and not self.choice_name, "一个专题只允许一个枚举候选字段"
+                    )
                     need(self.enums[ty].size() <= 32, "候选至多三十二项")
                     self.choice_name = key
-                    self.choice_mode = mode
+                    self.choice_mode = MODES[mode]
                     self.inputs[key] = self.enums[ty]
                     declare(key, self.enums[ty], row)
                     continue
                 if row.kind == "待选":
-                    m = re.fullmatch(r"待选 (\w+) 据 ([\w,]+) *: *(\w+) *\| *(.+)", row.text)
-                    need(m and m[3] in self.enums, "待选需指向一种枚举并说明尚待回答的问题")
-                    name, refs, ty, prompt = m.groups()
-                    self.choices[name] = dict(
-                        labels=self.enums[ty].labels, question=prompt, refs=factrefs(refs)
+                    key, refs, body = clause(row.text)
+                    check_name(key)
+                    ty, prompt = match(r':\s*(\w+) (".+")', body, ': 枚举 "待选问题"')
+                    need(ty in self.enums, "option 需指向一种枚举")
+                    self.choices[key] = dict(
+                        labels=self.enums[ty].labels, question=quoted(prompt), refs=factrefs(refs)
                     )
-                    self.inputs[name] = self.enums[ty]
-                    declare(name, self.enums[ty], row)
+                    self.inputs[key] = self.enums[ty]
+                    declare(key, self.enums[ty], row)
                     continue
                 if row.kind not in ("输入", "结论", "状态"):
                     continue
-                m = re.fullmatch(
-                    r"(输入|结论|状态) (\w+) *: *(\w+)(?:\[(-?\d+)\.\.(-?\d+)\])?(?: 初始 (\S+))?",
+                mode = row.kind
+                key, ty, lo, hi, init = match(
+                    r"(?:input|output|state) (\w+)\s*:\s*(\w+)(?:\[(-?\d+)\.\.(-?\d+)\])?(?: init (-?\w+))?",
                     row.text,
+                    "字段名 : 类型" + (" init 初值" if mode == "状态" else ""),
                 )
-                need(m, "字段格式错误，期望 输入 名称 : 类型")
-                mode, key, ty, lo, hi, init = m.groups()
+                check_name(key)
+                ty = type_name(ty)
                 if ty in self.units:
                     need(
                         lo is not None and -(10**12) <= int(lo) <= int(hi) <= 10**12,
@@ -326,34 +355,10 @@ class Spec:
                     self.outputs[key] = dom
                 if mode == "状态":
                     self.states[key] = dom
-                    self.initial[key] = dom.encode(init)
+                    self.initial[key] = literal(dom, init)
                     declare("后" + key, dom, row)
                     self.outputs["后" + key] = dom
             self.sources = {**self.states, **self.inputs}
-            for row in self.rows:
-                if "next" in row.source and row.kind not in (
-                    "专题",
-                    "范围",
-                    "意图",
-                    "术语",
-                    "出处",
-                    "依据",
-                    "假设",
-                ):
-                    loc = row.loc
-                    from .syntax import uncomment
-
-                    code = " ".join(uncomment(part) for part in row.source.splitlines()).split(
-                        '"', 1
-                    )[0]
-                    for state in re.findall(r"\bnext\s*\(\s*([\w@]+)\s*\)", code):
-                        if "@" in state:
-                            where = re.match(r"each\s+(\w+)", code)
-                            need(where and where[1] in self.enums, "next 中未绑定的成员 " + state)
-                            names = [state.replace("@", v) for v in self.enums[where[1]].labels]
-                        else:
-                            names = [state]
-                        need(all(v in self.states for v in names), "next 需要声明过的状态 " + state)
             self.by_output = {key: [] for key in self.outputs}
             need(
                 not self.states or not self.choices,
@@ -381,9 +386,11 @@ class Spec:
                 ):
                     continue
                 if row.kind == "例子":
-                    m = re.fullmatch(r"例子 (\w+) 给 (.+?) 应 (.+)", row.text)
-                    need(m, "例子语法错误")
-                    key, given, expect = m.groups()
+                    key, given, expect = match(
+                        r"case (\w+) given (.+?) expect (.+)",
+                        row.text,
+                        "case ID given 输入 = 值 expect 结论 = 值",
+                    )
                     unique(key, row)
                     self.cases.append(
                         Case(
@@ -394,47 +401,50 @@ class Spec:
                         )
                     )
                     continue
-                m = re.fullmatch(r"(\w+) (\w+) 据 ([\w,]+) (.+)", row.text)
-                need(m, "语句需要编号和依据，或出现未知关键字 " + row.kind)
-                mode, key, refs, body = m.groups()
+                mode = row.kind
+                key, refs, body = clause(row.text)
                 unique(key, row)
                 refs = factrefs(refs)
                 if mode == "影响":
-                    m = re.fullmatch(r"只改 (\w+) (应能改变|不应改变) (\w+)", body)
-                    need(
-                        m and m[1] in self.inputs and m[3] in self.outputs,
-                        "影响需要一个输入和一个结论",
+                    x, action, y = match(
+                        r"(\w+) (changes|preserves) (\w+)", body, "输入 changes 或 preserves 结论"
                     )
+                    need(x in self.inputs and y in self.outputs, "影响需要一个输入和一个结论")
                     need(
                         not self.states and not self.choice_name,
                         "跨输入的影响比较限于一次判断，不比较跨步或候选集合",
                     )
                     self.effects.append(
-                        dict(id=key, refs=refs, origin=m[1], mode=m[2], target=m[3], line=row.loc)
+                        dict(
+                            id=key, refs=refs, origin=x, mode=EFFECT[action], target=y, line=row.loc
+                        )
                     )
                     continue
                 if mode == "合规":
-                    need(self.choice_name and body.startswith("要求 "), "合规约束必须同时声明候选")
-                    self.criteria.append(Check(key, row, refs, expr(body[3:])))
+                    need(self.choice_name, "require 需要同时声明 candidate")
+                    self.criteria.append(Check(key, row, refs, expr(body)))
                     continue
                 if mode == "适用":
-                    m = re.fullmatch(r"仅当 (.+?) 才问 (\w+)", body)
+                    dst, cond = match(r"(\w+) when (.+)", body, "结论 when 条件")
                     need(
-                        m
-                        and m[2] in self.outputs
-                        and m[2] not in self.applicability
-                        and m[2] not in {"后" + k for k in self.states},
+                        dst in self.outputs
+                        and dst not in self.applicability
+                        and dst not in {"后" + k for k in self.states},
                         "适用范围必须唯一且只用于普通结论",
                     )
-                    self.applicability[m[2]] = Check(key, row, refs, expr(m[1]))
+                    self.applicability[dst] = Check(key, row, refs, expr(cond))
                     continue
                 if mode == "分档":
-                    m = re.fullmatch(r"以 (\w+) 取 (\w+) *= *(-?\d+(?: *, *-?\d+)*)", body)
+                    name, out, cells = match(
+                        r"by (\w+) (\w+|next\(\w+\))\s*=\s*(-?\d+(?: *, *-?\d+)*)",
+                        body,
+                        "by 输入 结论 = 值, 值",
+                    )
+                    out = field_name(out, self.states)
                     need(
-                        m and m[1] in self.sources and m[2] in self.outputs,
+                        name in self.sources and out in self.outputs,
                         "分档必须指定输入表头和已声明结论",
                     )
-                    name, out, cells = m.groups()
                     d = self.sources[name]
                     need(d.numeric() and self.outputs[out].numeric(), "分档要求两个数值字段")
                     nums = [int(x.strip()) for x in cells.split(",")]
@@ -448,7 +458,9 @@ class Spec:
                         value = Term(
                             "if", value.kind, (cond, Term("val", value.kind, value=nums[i]), value)
                         )
-                    self.rules[key] = Rule(key, row, refs, expr("总是"), out, value)
+                    self.rules[key] = Rule(
+                        key, row, refs, expr("true"), out, value, tier_input=name
+                    )
                     continue
                 if mode == "撤下":
                     need(ident(body) not in self.amendments, "同一条款被撤下两次")
@@ -457,50 +469,60 @@ class Spec:
                 if mode in ("规则", "例外", "待定"):
                     parent = ""
                     if mode == "例外":
-                        m = re.fullmatch(r"覆盖 (\w+) (.+)", body)
-                        need(m, "例外需要明确覆盖哪一条规则")
-                        parent, body = m.groups()
+                        parent, body = match(
+                            r"overrides (\w+) (.+)", body, "overrides 普通规则编号 条件与结论"
+                        )
                     if mode == "待定":
-                        m = re.fullmatch(r"当 (.+?) 问 (\w+) *\| *(.+)", body)
-                        need(m, "待定语法错误")
-                        cond, out, question = m.groups()
+                        cond, dst, question = match(
+                            r'when (.+?) ask (\w+|next\(\w+\)) (".+")',
+                            body,
+                            'when 条件 ask 结论 "问题"',
+                        )
+                        question = quoted(question)
                         result = None
                     else:
-                        m = re.fullmatch(r"当 (.+?) 则 (\w+) *= *(?![=])(.+)", body)
-                        need(m, "规则需要条件和一个结论")
-                        cond, out, value = m.groups()
-                        need(out in self.outputs, "未声明结论 " + out)
-                        result = expr(value, self.outputs[out].kind)
+                        cond = "true"
+                        if body.startswith("when "):
+                            cond, body = match(
+                                r"when (.+?) then (.+)", body, "when 条件 then 结论 = 表达式"
+                            )
+                        dst, value = match(
+                            r"(\w+|next\(\w+\))\s*=\s*(?!=)(.+)", body, "结论 = 表达式"
+                        )
                         question = ""
+                    out = field_name(dst, self.states)
                     need(out in self.outputs, "未声明结论 " + out)
-                    rule = Rule(key, row, refs, expr(cond), out, result, parent, question)
-                    self.rules[key] = rule
+                    if not question:
+                        result = expr(value, self.outputs[out].kind)
+                    self.rules[key] = Rule(
+                        key, row, refs, expr(cond), out, result, parent, question
+                    )
                 elif mode in ("限定", "保证", "始终", "存在", "可达"):
-                    need(body.startswith("要求 "), "缺少“要求”")
                     if mode in ("始终", "可达"):
                         need(self.states, "时序性质需要状态")
-                    term = expr(
-                        body[3:],
-                        BOOL,
+                    allowed = (
                         self.sources
                         if mode == "限定"
                         else self.states
                         if mode in ("始终", "可达")
-                        else None,
+                        else None
                     )
+                    term = expr(body, BOOL, allowed)
                     (self.where if mode == "限定" else self.checks).append(
                         Check(key, row, refs, term)
                     )
                 elif mode == "终须":
-                    m = re.fullmatch(r"若 (.+?) 最终 (.+)", body)
-                    need(self.states and m, "终须要求声明状态、触发条件和最终条件")
+                    trigger, goal = match(
+                        r"when (.+?) then (.+)", body, "when 触发条件 then 最终条件"
+                    )
+                    need(self.states, "eventually 要求声明状态")
                     self.checks.append(
                         Check(
                             key,
                             row,
                             refs,
-                            expr(m[2], BOOL, self.states),
-                            expr(m[1], BOOL, self.states),
+                            expr(goal, BOOL, self.states),
+                            expr(trigger, BOOL, self.states),
                         )
                     )
                 else:
@@ -580,21 +602,6 @@ class Spec:
             self.unused = sorted(set(self.facts) - self.used)
         except Invalid as err:
             raise Invalid(loc + " " + str(err)) from err
-
-    def clause_keys(self):
-        """Typed contents for comparing different spellings of the same contract."""
-        keys = {k: ("换算", v) for k, v in self.scales.items()}
-        for k, r in self.rules.items():
-            keys[k] = (r.row.kind, r.refs, r.out, r.cond, r.result, r.question, r.parent)
-        for output_name, c in self.applicability.items():
-            keys[c.key] = (c.row.kind, c.refs, output_name, c.expr)
-        for c in self.where + self.checks + self.criteria:
-            keys[c.key] = (c.row.kind, c.refs, c.expr, c.trigger)
-        for c in self.cases:
-            keys[c.key] = (c.row.kind, c.given, c.expect)
-        for e in self.effects:
-            keys[e["id"]] = ("影响", e["refs"], e["origin"], e["mode"], e["target"])
-        return keys
 
     def pretty(self, env):
         return {k: self.domains[k].pretty(v) for k, v in env.items() if k in self.domains}

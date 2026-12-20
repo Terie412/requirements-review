@@ -43,12 +43,15 @@ class ObservationCoverage(unittest.TestCase):
         self.assertEqual(coverage("delivery")["summary"], d["summary"])
 
     def test_nearest_grid_and_short_circuit(self):
-        s = model("""输入 命中 : 判断
-输入 时刻 : 整数[0..5100]
-限定 X 据 A 要求 时刻%25==0
-结论 触发 : 判断
-规则 R 据 A 当 总是 则 触发 = 命中 且 时刻<5000
-例子 E 给 时刻=5000, 命中=否 应 触发=否""")
+        s = model("""input 命中 : bool
+input 时刻 : int[0..5100]
+constraint X [A] 时刻%25==0
+output 触发 : bool
+rule R [A]
+    触发 = 命中 && 时刻<5000
+case E
+    given 时刻=5000, 命中=false
+    expect 触发=false""")
         r = cover_topic(s, None, False)
         self.assertEqual(
             {v["value"] for v in goals(r, "boundaries", "missing")}, {4975, 5000, 5025}
@@ -58,11 +61,14 @@ class ObservationCoverage(unittest.TestCase):
         self.assertTrue(goals(r, "conditions", "covered"))
 
     def test_partial_examples_do_not_manufacture_hits(self):
-        s = model("""输入 人数 : 整数[0..3]
-输入 可用 : 判断
-结论 请求 : 判断
-规则 R 据 A 当 总是 则 请求 = 人数>=2 或 可用
-例子 E 给 可用=是 应 请求=是""")
+        s = model("""input 人数 : int[0..3]
+input 可用 : bool
+output 请求 : bool
+rule R [A]
+    请求 = 人数>=2 || 可用
+case E
+    given 可用=true
+    expect 请求=true""")
         r = cover_topic(s, None, False)
         self.assertEqual(len(goals(r, "boolean", "covered")), 1)
         self.assertEqual(len(goals(r, "boundaries", "covered")), 0)
@@ -72,8 +78,9 @@ class ObservationCoverage(unittest.TestCase):
         r = cover_topic(Spec("levels"), None, False)
         self.assertEqual(len(goals(r, "tiers", "missing")), 3)
         r = cover_topic(
-            model("""结论 非空 : 判断
-规则 R 据 A 当 总是 则 非空 = 是"""),
+            model("""output 非空 : bool
+rule R [A]
+    非空 = true"""),
             None,
             False,
         )
@@ -111,12 +118,14 @@ class ObservationCoverage(unittest.TestCase):
         self.assertEqual(out["status"], "有反例")
 
     def test_concrete_edges_require_post_state(self):
-        src = """专题 计时
-依据 A 只前进一步。
-状态 当前 : 整数[0..3] 初始 0
-结论 到点 : 判断
-规则 T 据 A 当 总是 则 后当前 = 最小(2,当前+1)
-规则 D 据 A 当 总是 则 到点 = 当前>=2
+        src = """spec "计时"
+fact A "只前进一步。"
+state 当前 : int[0..3] init 0
+output 到点 : bool
+rule T [A]
+    next(当前) = min(2,当前+1)
+rule D [A]
+    到点 = 当前>=2
 """
         file = self.folder / "counter.req"
         file.write_text(src, encoding="utf8")
@@ -138,7 +147,13 @@ class ObservationCoverage(unittest.TestCase):
     def test_unknown_and_budget_are_not_passes(self):
         p = self.folder / "large.req"
         p.write_text(
-            "专题 时钟\n依据 A 计数。\n状态 点数 : 整数[0..1] 初始 0\n输入 序号 : 整数[0..30000]\n规则 R 据 A 当 总是 则 后点数 = 点数\n",
+            """spec "时钟"
+fact A "计数。"
+state 点数 : int[0..1] init 0
+input 序号 : int[0..30000]
+rule R [A]
+    next(点数) = 点数
+""",
             encoding="utf8",
         )
         d = coverage(p)

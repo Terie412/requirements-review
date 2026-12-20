@@ -4,10 +4,10 @@ fact D4 "双方规则都允许反弹另一面盾的反弹，并且没有次数�
 remove C [D4] B
 rule D [D4]
     when 来源记录 == 甲的反弹
-    then 后来源记录 = 乙的反弹
+    then next(来源记录) = 乙的反弹
 rule E [D4]
     when 来源记录 == 乙的反弹
-    then 后来源记录 = 甲的反弹
+    then next(来源记录) = 甲的反弹
 rule F [D4]
     when 来源记录 == 已结清
-    then 后来源记录 = 已结清
+    then next(来源记录) = 已结清

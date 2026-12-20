@@ -2,9 +2,10 @@
 
 import re
 
+from .syntax import kind_of
 from .terms import Invalid, need
 
-QUANTIFIER = re.compile(r"(?<!\w)(任一|每个|计数)\(")
+QUANTIFIER = re.compile(r"(?<!\w)(any|all|count)\(")
 
 
 def aggregate(expr, groups):
@@ -30,10 +31,10 @@ def aggregate(expr, groups):
         body = expr[j + 1 : end - 1].strip()
         need("$" in body and not QUANTIFIER.search(body), "量词中要用 $ 指定成员，不允许嵌套")
         cells = [body.replace("$", nm) for nm in groups[kind]]
-        if name == "计数":
-            part = " + ".join("如果(" + x + ", 1, 0)" for x in cells)
+        if name == "count":
+            part = " + ".join("__if(" + x + ", 1, 0)" for x in cells)
         else:
-            part = (" 或 " if name == "任一" else " 且 ").join("(" + x + ")" for x in cells)
+            part = (" or " if name == "any" else " and ").join("(" + x + ")" for x in cells)
         expr = expr[: m.start()] + "(" + part + ")" + expr[end:]
         need(len(expr) < 1900, "量词展开过大")
     raise Invalid("同一行量词过多")
@@ -43,39 +44,27 @@ def expand_rows(rows):
     groups = {}
     for row in rows:
         if row.kind == "枚举":
-            typ, _, texts = row.text[3:].partition("=")
+            typ, _, texts = row.text[5:].partition("=")
             groups[typ.strip()] = [x.strip() for x in texts.split("|")]
     out = []
     for row in rows:
+        if row.kind != "逐个":
+            out.append(row)
+            continue
         try:
-            if row.kind == "逐个":
-                mode, group, text = row.text.split(" ", 2)
-                need(group in groups and len(groups[group]) <= 8, "逐个需要一个至多八人的枚举")
-                need(
-                    "@" in text
-                    and text.split()[0]
-                    in (
-                        "输入",
-                        "结论",
-                        "状态",
-                        "规则",
-                        "保证",
-                        "合规",
-                        "限定",
-                        "始终",
-                        "例外",
-                        "适用",
-                        "待定",
-                        "存在",
-                    ),
-                    "逐个后的语句需使用 @ 成员",
-                )
-                texts = [text.replace("@", k) for k in groups[group]]
-            else:
-                texts = [row.text]
-            for text in texts:
-                kind = text.split(" ", 1)[0]
-                if kind in (
+            _, group, text = row.text.split(" ", 2)
+            need(
+                group in groups and 1 <= len(groups[group]) <= 8,
+                "each 需要已声明的枚举，最多八名成员",
+            )
+            kind = kind_of(text)
+            need(
+                "@" in text
+                and kind
+                in {
+                    "输入",
+                    "结论",
+                    "状态",
                     "规则",
                     "保证",
                     "合规",
@@ -85,11 +74,13 @@ def expand_rows(rows):
                     "适用",
                     "待定",
                     "存在",
-                    "可达",
-                    "终须",
-                ):
-                    text = aggregate(text, groups)
-                out.append(type(row)(text, row.module, row.line, kind, row.source, row.end))
+                },
+                "each 后需要使用 @ 成员的字段或条款",
+            )
+            for k in groups[group]:
+                out.append(
+                    type(row)(text.replace("@", k), row.module, row.line, kind, row.source, row.end)
+                )
         except (ValueError, IndexError) as exc:
             raise Invalid(row.loc + " " + str(exc)) from exc
     return out

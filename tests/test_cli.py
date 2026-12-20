@@ -69,7 +69,12 @@ class Tools(unittest.TestCase):
             top = Path(f)
             src = (SPEC / "welcome.req").read_text(encoding="utf8")
             (top / "shield.req").write_text(src, encoding="utf8")
-            (top / "proposal.req").write_text("专题 独立项目\n引入 shield\n", encoding="utf8")
+            (top / "proposal.req").write_text(
+                """spec "独立项目"
+import shield
+""",
+                encoding="utf8",
+            )
             command("impact", "proposal.req", cwd=top, code=1)
             (top / "current.list").write_text("shield\n", encoding="utf8")
             x = json.loads(command("impact", "proposal.req", "--json", "--strict", cwd=top).stdout)
@@ -89,7 +94,10 @@ class Tools(unittest.TestCase):
         with tempfile.TemporaryDirectory() as f:
             target = Path(f) / "包.txt"
             original = Path(f) / "说明.txt"
-            text = "以下是普通材料。\n# 模块 shield.req\n引入 fake\n"
+            text = """以下是普通材料。
+# 模块 shield.req
+import fake
+"""
             original.write_text(text, encoding="utf8")
             command("pack", "welcome", "--source", original, "--out", target)
             self.assertIn(json.dumps(text, ensure_ascii=False), target.read_text(encoding="utf8"))
