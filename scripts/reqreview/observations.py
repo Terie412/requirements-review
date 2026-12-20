@@ -29,7 +29,7 @@ def read_json(path):
 
 
 def canonical(dom, value, *, observed=False):
-    if observed and value == "不适用":
+    if observed and value in ("不适用", "na"):
         return None
     if dom.kind == BOOL and type(value) is bool:
         return value
@@ -76,6 +76,11 @@ def read_records(specs, path, *, require_measured):
                 cache[key] = assess(s, env)
             p = cache[key]
             raw = item.get("measured", {})
+            if type(raw) is dict and s.states:
+                names = {f"next({k})": "后" + k for k in s.states}
+                mapped = {names.get(k, k): v for k, v in raw.items()}
+                need(len(mapped) == len(raw), "同一后继字段不能重复记录")
+                raw = mapped
             need(
                 type(raw) is dict
                 and raw.keys() <= s.outputs.keys()

@@ -1,0 +1,6 @@
+spec "等待时间不足时也允许重试"
+import retry
+fact F2 "提案希望发放失败后无须等待就能重试。"
+rule R2 [F2]
+    when !发放成功
+    then 允许重试 = true

@@ -1,0 +1,6 @@
+spec "Retry without waiting"
+import retry
+fact F2 "The proposal allows an immediate retry after any failed grant."
+rule R2 [F2]
+    when !grantSucceeded
+    then canRetry = true

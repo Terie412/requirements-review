@@ -119,6 +119,7 @@ import fake
                 "finite.py",
                 "packet.py",
                 "syntax.py",
+                "languages.py",
             ]:
                 shutil.copyfile(CLI.parent / "reqreview" / file, reader / file)
             exe = reader.parent / "review.py"

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import re
+import unicodedata
 from dataclasses import dataclass
 from functools import lru_cache
 
@@ -208,10 +209,23 @@ RESERVED = set(FUN) | {
 }
 
 
+# Keep the lexer, expression whitelist and module boundary grammar in sync.
+# Reject compatibility spellings before Python can silently fold two distinct names.
+LETTERS = (
+    r"\u3005-\u3007\u3041-\u3096\u309d-\u309f\u30a1-\u30fa\u30fc-\u30ff"
+    r"\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7a3\U00020000-\U0002ebef\U00030000-\U000323af"
+)
+IDENT = re.compile(rf"[A-Za-z_{LETTERS}][A-Za-z_0-9{LETTERS}]*")
+MODULE_NAME = rf"[a-z{LETTERS}][a-z0-9_{LETTERS}]*"
+EXPRESSION = re.compile(rf"[{LETTERS}A-Za-z0-9_(), +*/%<>=!-]+")
+
+
 def ident(name):
     need(
         len(name) <= 60
-        and re.fullmatch(r"[A-Za-z_\u4e00-\u9fff][A-Za-z_0-9\u4e00-\u9fff]*", name)
+        and IDENT.fullmatch(name)
+        and name.isidentifier()
+        and unicodedata.normalize("NFKC", name) == name
         and name not in RESERVED
         and not name.startswith("__"),
         "名称不可用 " + name,
@@ -346,7 +360,7 @@ def parse_expr(raw, domains, enums, expected=None, scales=None, states=()):
 
     # No object access, Python runtime calls, substitutions inside an identifier or implicit conversions.
     need(
-        re.fullmatch(r"[\u4e00-\u9fffA-Za-z0-9_(), +*/%<>=!-]+", raw) and "**" not in raw,
+        EXPRESSION.fullmatch(raw) and unicodedata.normalize("NFKC", raw) == raw and "**" not in raw,
         "表达式含有未定义的符号",
     )
     try:

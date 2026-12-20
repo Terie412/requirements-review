@@ -1,4 +1,4 @@
 interface:
-  display_name: "需求评审"
-  short_description: "用声明式规格核对原意、边界、技术可行性、多端支持与变更影响"
-  default_prompt: "用 $requirements-review 评审这条需求，核对原意，检查冲突、技术可行性和验收缺口。结合目标设备说明受阻条件、证据与可选改法。"
+  display_name: "需求评审 · Requirements Review"
+  short_description: "需求评审 · Requirements review · 要件レビュー · 요구사항 검토"
+  default_prompt: "Use $requirements-review to check intent, conflicts, feasibility and acceptance gaps. Respond in my language and preserve the project's business terms."

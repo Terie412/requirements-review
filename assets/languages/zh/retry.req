@@ -1,0 +1,15 @@
+spec "领取失败后能否重试"
+intent "发放失败不应消耗当天的领取机会。"
+fact F1 "只有发放失败且已等待至少三秒时，才允许重试。"
+
+unit 秒
+input 已等待 : 秒[0..5]
+input 发放成功 : bool
+output 允许重试 : bool
+
+rule R1 [F1]
+    允许重试 = !发放成功 && 已等待 >= 3
+
+case E1 given 已等待=2, 发放成功=false expect 允许重试=false
+case E2 given 已等待=3, 发放成功=false expect 允许重试=true
+case E3 given 发放成功=true expect 允许重试=false

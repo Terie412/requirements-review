@@ -1,0 +1,14 @@
+spec "冷却"
+fact C1 "等待结束后，只有尚未领取的玩家可以领取。"
+unit 秒
+input 领取请求 : bool
+state 剩余秒数 : 秒[0..3] init 3
+state 已领取 : bool init false
+output 可以领取 : bool
+
+rule C2 [C1] 可以领取 = !已领取 && 剩余秒数 == 0
+rule C3 [C1] next(剩余秒数) = max(0, 剩余秒数 - 1)
+rule C4 [C1] next(已领取) = 已领取 || (领取请求 && 可以领取)
+always C5 [C1] 已领取 => 剩余秒数 == 0
+reachable C6 [C1] 已领取
+case C7 given 剩余秒数=0, 已领取=false, 领取请求=true expect next(已领取)=true

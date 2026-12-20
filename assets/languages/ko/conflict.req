@@ -1,0 +1,6 @@
+spec "대기 없이 다시 시도하기"
+import retry
+fact F2 "지급에 실패하면 즉시 재시도할 수 있도록 변경한다."
+rule R2 [F2]
+    when !지급성공
+    then 재시도가능 = true

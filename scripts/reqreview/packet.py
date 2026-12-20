@@ -8,9 +8,9 @@ import re
 from pathlib import Path
 
 from .spec import ROOT, SPEC, LocalFiles, Spec
-from .terms import need
+from .terms import MODULE_NAME, need
 
-MODULE = re.compile(r"(?m)^# 模块 ([a-z][a-z0-9_]*)\.req\n")
+MODULE = re.compile(rf"(?m)^# (?:模块|module) ({MODULE_NAME})\.req\n")
 
 
 DEFAULT = SPEC / "current.list"
@@ -67,17 +67,25 @@ def material_id(spec, source):
     return hashlib.sha256(data.encode("utf8")).hexdigest()
 
 
-def pack(spec, source=None):
-    guide = (ROOT / "assets" / "reader.md").read_text(encoding="utf8").strip()
+PACK_LABELS = {
+    "zh": ("材料编号", "待核对的需求原文（JSON 字符串）", "本次待审规格"),
+    "en": ("Material ID", "Original requirements (JSON string)", "Specification for review"),
+    "ja": ("資料 ID", "要件の原文（JSON 文字列）", "レビュー対象の仕様"),
+    "ko": ("자료 ID", "요구사항 원문(JSON 문자열)", "검토할 명세"),
+}
+
+
+def pack(spec, source=None, lang="zh"):
+    need(lang in PACK_LABELS, "未知审查包语言")
+    label, title, heading = PACK_LABELS[lang]
+    reader = "reader.md" if lang == "zh" else f"reader.{lang}.md"
+    guide = (ROOT / "assets" / reader).read_text(encoding="utf8").strip()
     body = ""
     if source is not None:
         need(bool(source.strip()), "提供的需求原文为空")
         # A JSON string leaves no raw module boundary inside supplied text.
         text = json.dumps(source, ensure_ascii=False)
-        body = (
-            "\n\n材料编号　"
-            + material_id(spec, source)
-            + "\n\n## 待核对的需求原文（JSON 字符串）\n\n"
-            + text
-        )
-    return guide + body + "\n\n## 本次待审规格\n\n" + spec.expand()
+        body = f"\n\n{label}　{material_id(spec, source)}\n\n## {title}\n\n{text}"
+    return (
+        guide + body + f"\n\n## {heading}\n\n" + spec.expand("模块" if lang == "zh" else "module")
+    )

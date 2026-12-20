@@ -1,0 +1,14 @@
+spec "Cooldown"
+fact C1 "Once the wait ends, only players who have not claimed the reward can claim it."
+unit Seconds
+input claimRequested : bool
+state remaining : Seconds[0..3] init 3
+state claimed : bool init false
+output canClaim : bool
+
+rule C2 [C1] canClaim = !claimed && remaining == 0
+rule C3 [C1] next(remaining) = max(0, remaining - 1)
+rule C4 [C1] next(claimed) = claimed || (claimRequested && canClaim)
+always C5 [C1] claimed => remaining == 0
+reachable C6 [C1] claimed
+case C7 given remaining=0, claimed=false, claimRequested=true expect next(claimed)=true

@@ -1,0 +1,15 @@
+spec "Can the player retry a failed reward claim?"
+intent "A failed attempt must not use up the daily reward."
+fact F1 "The player can retry if and only if the grant failed and at least three seconds have elapsed."
+
+unit Seconds
+input elapsed : Seconds[0..5]
+input grantSucceeded : bool
+output canRetry : bool
+
+rule R1 [F1]
+    canRetry = !grantSucceeded && elapsed >= 3
+
+case E1 given elapsed=2, grantSucceeded=false expect canRetry=false
+case E2 given elapsed=3, grantSucceeded=false expect canRetry=true
+case E3 given grantSucceeded=true expect canRetry=false

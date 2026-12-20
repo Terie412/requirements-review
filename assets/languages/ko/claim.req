@@ -1,0 +1,14 @@
+spec "대기시간"
+fact C1 "대기 시간이 끝나면 아직 보상을 받지 않은 플레이어만 받을 수 있다."
+unit 초
+input 수령요청 : bool
+state 남은시간 : 초[0..3] init 3
+state 수령완료 : bool init false
+output 수령가능 : bool
+
+rule C2 [C1] 수령가능 = !수령완료 && 남은시간 == 0
+rule C3 [C1] next(남은시간) = max(0, 남은시간 - 1)
+rule C4 [C1] next(수령완료) = 수령완료 || (수령요청 && 수령가능)
+always C5 [C1] 수령완료 => 남은시간 == 0
+reachable C6 [C1] 수령완료
+case C7 given 남은시간=0, 수령완료=false, 수령요청=true expect next(수령완료)=true

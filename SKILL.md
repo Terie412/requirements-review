@@ -1,11 +1,20 @@
 ---
 name: requirements-review
-description: 把自然语言需求转写成独立于实现的 .req 规格（英文关键字、业务原词），交叉核对原意，检查冲突、遗漏、数值边界与操作历史。评估技术可行性、决策信息与时限、多终端兼容性、性能和资源预算。用变异测试和覆盖分析发现验收缺口，追踪变更影响并复查旧承诺。适用于产品或游戏需求评审、规格维护、独立复核和评估验证效果。单纯代码审查或实现排错时不用。
+description: 评审需求，转写独立于实现的 .req 规格，核对原意、冲突、遗漏、边界、技术可行性、多终端、覆盖和回归。Review requirements, write engine-independent DSL specs, find contradictions, omissions, boundary cases, feasibility issues and regressions. 要件レビュー、仕様化、矛盾・漏れ・境界・実現可能性の検査。요구사항 검토, 명세 작성, 모순·누락·경계·기술적 실현 가능성·회귀 검증。适用于产品和游戏，单纯代码排错时不用。
 ---
 
 # 需求评审
 
 先用具体情形回答谁在什么条件下会得到什么结果、哪些要求无法同时满足、还有什么需要人决定。区分规则的意图、可检查的承诺和实际观测。规格不调用引擎或业务代码。
+
+## 语言选择 / Language / 言語 / 언어
+
+- 用户指定的语言优先。回复默认跟随用户，规格默认跟随现有项目或原始需求。按需分别选择两者。中文读 [DSL](references/dsl.md)，示例见 [重试](assets/languages/zh/retry.req)。
+- **English** · Read the [English guide](references/guide.en.md). Review in the user's language. Keep domain terms and prose in the project's language. Pass `--lang en` for English summaries and packets.
+- **日本語** · [日本語ガイド](references/guide.ja.md)を参照。回答は依頼者の言語で、仕様の用語と説明はプロジェクトの言語で書く。日本語の要約とレビュー資料には `--lang ja` を指定する。
+- **한국어** · [한국어 안내서](references/guide.ko.md)를 참고한다. 답변은 사용자의 언어로, 명세의 용어와 설명은 프로젝트의 언어로 작성한다. 한국어 요약과 검토 자료에는 `--lang ko`를 사용한다.
+- 只维护一份权威规格。跨语言复核时，保留既有模块名、标识符、枚举、单位和编号，在解释中给出译名。新建专题时以项目术语命名业务字段，按同一语言写标题、范围、意图、依据、假设、问题和注释。英文关键字、函数、布尔常量及符号不翻译。不从回复语言推断要重命名整个项目。
+- 运行 `scripts/review.py --lang zh|en|ja|ko 命令 …` 时从四种语言中选一种。用 `--json` 读取完整证据，按用户语言解释状态与反例，保留源文件中的名称。不要直接贴出其他语言的内部诊断充当评审结论。独立复核者只读审查包中所附的相应语言读法。
 
 ## 从哪里开始
 
@@ -16,7 +25,7 @@ description: 把自然语言需求转写成独立于实现的 .req 规格（英�
 
 ## 写规格时
 
-所有 `.req` 文件统一采用 [DSL](references/dsl.md)。用 `spec`、`fact`、`input`、`output`、`rule`、`case` 和 `&& || ! =>` 表达结构，保留原始业务名称和中文说明。标题和事实说明用双引号。顶层从首列开始，续行缩进。先读 [welcome.req](assets/examples/welcome.req) 与相应专题示例。状态后继写成 `next(能量)`。JSON 观测保持 `后能量` 和布尔值。状态题中的 `case` 需从初态可达，异常前态用单步 `assert` 或 `ask` 核对。
+所有 `.req` 文件统一采用 [DSL](references/dsl.md)。用 `spec`、`fact`、`input`、`output`、`rule`、`case` 和 `&& || ! =>` 表达结构，保留原始业务名称和相应语言的说明。标题和事实说明用双引号。顶层从首列开始，续行缩进。先读相应语言的示例。状态后继写成 `next(能量)`。JSON 观测也可写 `next(能量)`，判断使用 JSON 布尔值。状态题中的 `case` 需从初态可达，异常前态用单步 `assert` 或 `ask` 核对。
 
 ## 一次完整评审
 

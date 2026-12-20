@@ -1,0 +1,15 @@
+spec "보상 지급에 실패하면 다시 시도할 수 있는가"
+intent "지급에 실패해도 당일 보상 수령 기회를 잃지 않아야 한다."
+fact F1 "지급에 실패하고 3초 이상 지났을 때만 다시 시도할 수 있다."
+
+unit 초
+input 경과시간 : 초[0..5]
+input 지급성공 : bool
+output 재시도가능 : bool
+
+rule R1 [F1]
+    재시도가능 = !지급성공 && 경과시간 >= 3
+
+case E1 given 경과시간=2, 지급성공=false expect 재시도가능=false
+case E2 given 경과시간=3, 지급성공=false expect 재시도가능=true
+case E3 given 지급성공=true expect 재시도가능=false

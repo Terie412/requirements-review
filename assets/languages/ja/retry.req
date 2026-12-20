@@ -1,0 +1,15 @@
+spec "報酬の付与に失敗したら再試行できるか"
+intent "付与の失敗で当日の受け取り権を失わないようにする。"
+fact F1 "付与に失敗し、3秒以上経過した場合に限り再試行できる。"
+
+unit 秒
+input 経過時間 : 秒[0..5]
+input 付与できた : bool
+output リトライ可能 : bool
+
+rule R1 [F1]
+    リトライ可能 = !付与できた && 経過時間 >= 3
+
+case E1 given 経過時間=2, 付与できた=false expect リトライ可能=false
+case E2 given 経過時間=3, 付与できた=false expect リトライ可能=true
+case E3 given 付与できた=true expect リトライ可能=false

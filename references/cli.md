@@ -2,6 +2,19 @@
 
 入口是此 Skill 目录下的 [scripts/review.py](../scripts/review.py)。示例以 Skill 根目录为当前目录。在实际项目中用脚本和规格的完整路径，尤其是目录里有空格时。不要把技能目录当成用户项目，也不要把业务规则写进工具脚本。
 
+## 选择语言
+
+```bash
+python scripts/review.py --lang en check assets/languages/en/retry.req
+python scripts/review.py --lang ja check assets/languages/ja/conflict.req
+python scripts/review.py --lang ko pack assets/languages/ko/retry.req --source assets/languages/ko/source.txt
+python scripts/review.py --lang zh check assets/languages/ja/retry.req
+```
+
+`--lang` 取 `zh`、`en`、`ja`、`ko`，可写在命令前后。默认中文。选项决定简报和审查包读法，规格里的标识符、原文、规则与材料编号保持不变。英文、日文和韩文生成简报，详细证据用 `--json` 查看。机器接口 `--json`、`batch`、内部诊断和系统报错保留既有字段、代码或原文，部分文字为中文。程序自动化不要依赖本地化简报。
+
+观测中可用 `next(字段)` 指定后继，用 `na` 表示不适用。JSON 判断直接用 `true` 和 `false`。独立复核记录的 `verdict` 也支持固定代码 `match`、`missing`、`unsupported`、`mismatch`、`decision`、`context`。说明和反例随复核者语言。原文范围与单位的审计提示按四种语言的常见说法启发式识别，不会自动变成业务约束。
+
 ## 运行环境
 
 使用 Python 3.11 或更新版本。标准库支持 `list`、`validate`、`ask`、`batch`、`finite`、`pack`。完整分析需要 Z3、Hypothesis 和 sortedcontainers。优先使用已有 Python 环境。缺包时如允许安装，从 Skill 根目录执行以下命令即可将依赖限制在本地。

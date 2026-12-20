@@ -1,0 +1,6 @@
+spec "待ち時間なしで再試行"
+import retry
+fact F2 "付与に失敗したらすぐに再試行できるようにしたい。"
+rule R2 [F2]
+    when !付与できた
+    then リトライ可能 = true

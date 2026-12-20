@@ -22,7 +22,7 @@ from .syntax import (
     statements,
 )
 from .syntax import name as check_name
-from .terms import BOOL, FUN, SCALAR, Domain, Invalid, Term, ident, need, parse_expr
+from .terms import BOOL, FUN, MODULE_NAME, SCALAR, Domain, Invalid, Term, ident, need, parse_expr
 
 ROOT = Path(__file__).resolve().parents[2]
 SPEC = ROOT / "assets" / "examples"
@@ -99,7 +99,10 @@ def read_tree(name, folder=SPEC, sources=None):
         folder = LocalFiles(folder)
 
     def visit(n, path):
-        need(re.fullmatch(r"[a-z][a-z0-9_]*", n), "模块名只能使用小写字母、数字和下划线")
+        need(
+            re.fullmatch(MODULE_NAME, n) and n.isidentifier(),
+            "模块名须以小写英文字母、汉字、假名或韩文音节开头，可接数字与下划线",
+        )
         need(n not in path, "模块循环引用 " + " → ".join(path + [n]))
         if n in loaded:
             return
@@ -109,11 +112,11 @@ def read_tree(name, folder=SPEC, sources=None):
         else:
             raw = folder.read(n)
         body = raw.splitlines()
-        if "# 模块 " in raw:
+        if "# 模块 " in raw or "# module " in raw:
             for i, full in enumerate(body, 1):
                 need(
-                    not full.startswith("# 模块 "),
-                    f"{n}.req:{i} “# 模块 ”只用于独立审查包的文件边界",
+                    not full.startswith(("# 模块 ", "# module ")),
+                    f"{n}.req:{i} “# module ”和“# 模块 ”只用于独立审查包的文件边界",
                 )
         local = [Row(*args) for args in statements(body, n)]
         for row in local:
@@ -611,7 +614,8 @@ class Spec:
             return {name}
         return set().union(*(self.inputs_for(x) for x in self.dependencies[name]))
 
-    def expand(self):
+    def expand(self, marker="模块"):
         return (
-            "\n\n".join(f"# 模块 {k}.req\n" + txt.rstrip() for k, txt in self.files.items()) + "\n"
+            "\n\n".join(f"# {marker} {k}.req\n" + txt.rstrip() for k, txt in self.files.items())
+            + "\n"
         )

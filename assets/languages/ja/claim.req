@@ -1,0 +1,14 @@
+spec "クールダウン"
+fact C1 "待ち時間が終わった後、未受領のプレイヤーだけが受け取れる。"
+unit 秒
+input 受け取り要求 : bool
+state 残り時間 : 秒[0..3] init 3
+state 受け取り済み : bool init false
+output 受け取り可能 : bool
+
+rule C2 [C1] 受け取り可能 = !受け取り済み && 残り時間 == 0
+rule C3 [C1] next(残り時間) = max(0, 残り時間 - 1)
+rule C4 [C1] next(受け取り済み) = 受け取り済み || (受け取り要求 && 受け取り可能)
+always C5 [C1] 受け取り済み => 残り時間 == 0
+reachable C6 [C1] 受け取り済み
+case C7 given 残り時間=0, 受け取り済み=false, 受け取り要求=true expect next(受け取り済み)=true

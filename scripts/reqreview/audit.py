@@ -18,6 +18,14 @@ from .regression import contracts
 from .review import textmap
 from .terms import SCALAR, Invalid, need
 
+REVIEW_CODES = {
+    "match": "对应",
+    "missing": "遗漏",
+    "unsupported": "无依据",
+    "mismatch": "偏差",
+    "decision": "待裁决",
+    "context": "背景",
+}
 VERDICTS = {"对应", "遗漏", "无依据", "偏差", "待裁决", "背景"}
 
 
@@ -41,6 +49,8 @@ def trace(s, source, review=None):
             need(type(item) is dict, label + " 需要一个对象")
             ns, ks = item.get("lines"), item.get("refs")
             v, note = item.get("verdict"), item.get("note")
+            if isinstance(v, str):
+                v = REVIEW_CODES.get(v, v)
             need(
                 isinstance(v, str) and v in VERDICTS and isinstance(note, str) and note.strip(),
                 label + " 请填写有效 verdict 和具体 note",
@@ -74,7 +84,10 @@ def trace(s, source, review=None):
             for k in ks:
                 by_id.setdefault(k, []).append(i)
             decisions.append(
-                {k: item[k] for k in ("lines", "refs", "verdict", "note", "scenario") if k in item}
+                {
+                    **{k: item[k] for k in ("lines", "refs", "note", "scenario") if k in item},
+                    "verdict": v,
+                }
             )
     return dict(
         digest=digest,
@@ -172,8 +185,13 @@ def scope_questions(s, sections):
     result = []
     q = None
     for row in sections:
-        for phrase in re.split("[，。、；]", row["text"]):
-            if not re.search("正整数|正数|大于零|大于 ?0", phrase):
+        for phrase in re.split(r"[，。、；,;!?！？]|\.(?=\s|$)", row["text"]):
+            if not re.search(
+                r"正整数|正数|大于零|大于 ?0|\bpositive\b|greater than (?:zero|0)\b|"
+                r"正の(?:数|整数|値)|(?:0|ゼロ)より大き|양의 (?:수|정수)|양수|0보다 (?:큰|커)|>\s*0\b",
+                phrase,
+                re.I,
+            ):
                 continue
             for k, d in s.sources.items():
                 if not (k in phrase and d.numeric() and d.lo <= 0 <= d.hi):
@@ -217,7 +235,11 @@ def audit(s, source=None, review=None):
             continue
         hints = []
         if domain.kind == SCALAR and re.search(
-            "毫秒|秒数|时长|时刻|距离|生命|金额|百分比|基点|冷却", key
+            r"毫秒|秒数|时长|时刻|时间|距离|生命|金额|百分比|基点|冷却|時間|距離|秒間|ミリ秒|クールダウン|体力|金額|"
+            r"밀리초|시간|거리|생명력|체력|금액|백분율|재사용|쿨다운|"
+            r"(?:^|_)(?:duration|distance|hp|health|amount|percent|seconds|milliseconds|cooldown|ms)(?:_|$)",
+            re.sub(r"([a-z])([A-Z])", r"\1_\2", key),
+            re.I,
         ):
             hints.append("名称含量纲，类型为无量纲整数。请核对单位和换算。")
         if key in watchers and not watchers[key]:

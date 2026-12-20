@@ -1,0 +1,2 @@
+A failed attempt must not use up the daily reward.
+The player can retry if and only if the grant failed and at least three seconds have elapsed.

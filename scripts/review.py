@@ -12,6 +12,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from reqreview.finite import accepts, assess, exhaustive
+from reqreview.languages import LANGS, localized_error, report, tr
 from reqreview.packet import example_name, load, pack
 from reqreview.spec import SPEC, Spec
 from reqreview.terms import Invalid, need
@@ -36,8 +37,21 @@ def interval(lo, hi):
 
 
 def arguments(argv=None):
+    # Allow --lang before or after the command, including localized help.
+    pre = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+    pre.add_argument("--lang", choices=LANGS, default="zh")
+    selected, rest = pre.parse_known_args(argv)
+    lang = selected.lang
     parser = argparse.ArgumentParser(
         description="只读评审领域需求。例子、输入、规则与分析结果均使用 UTF-8。"
+        if lang == "zh"
+        else tr(lang, "main")
+    )
+    parser.add_argument(
+        "--lang",
+        choices=LANGS,
+        default=lang,
+        help="报告和审查包语言" if lang == "zh" else tr(lang, "lang"),
     )
     commands = parser.add_subparsers(dest="mode", required=True)
     for name, help_text in {
@@ -57,6 +71,8 @@ def arguments(argv=None):
         "impact": "从现行目录反查提案影响",
         "regress": "用旧版承诺复查新版，包括已被删除的验收例",
     }.items():
+        if lang != "zh":
+            help_text = tr(lang, name)
         p = commands.add_parser(name, help=help_text, description=help_text)
         if name == "list":
             continue
@@ -140,7 +156,14 @@ def arguments(argv=None):
             p.add_argument(
                 "--samples", type=interval(1, 10000), default=80, help="每类抽样预算，默认 80"
             )
-    return parser.parse_args(argv)
+    if lang != "zh":
+        for cmd in (parser, *commands.choices.values()):
+            for option in cmd._actions:
+                if option.dest == "givens":
+                    option.metavar = "FIELD=VALUE"
+                elif option.help or option.dest == "json":
+                    option.help = tr(lang, option.dest)
+    return parser.parse_args(rest)
 
 
 def single(s, pairs):
@@ -177,7 +200,7 @@ def single(s, pairs):
 def export(s, a):
     if a.source:
         need(a.source.is_file(), "找不到原始草稿文件。")
-    text = pack(s, a.source.read_text(encoding="utf-8-sig") if a.source else None)
+    text = pack(s, a.source.read_text(encoding="utf-8-sig") if a.source else None, a.lang)
     if not a.out:
         print(text, end="")
         return
@@ -282,7 +305,13 @@ def analyze(s, a):
         else:
             data = inspect(s, not a.fast, depth=a.depth, budget=a.samples, seed=a.seed)
             show = summary
-        print(render(data) if a.json else show(data))
+        print(
+            render(data)
+            if a.json
+            else show(data)
+            if a.lang == "zh"
+            else report(a.lang, a.mode, data, s)
+        )
         if getattr(a, "strict", False) and data["status"] != "范围内未见违反":
             return 2
     except Unknown as exc:
@@ -293,6 +322,9 @@ def analyze(s, a):
 def main(argv=None):
     a = arguments(argv)
     if a.mode == "list":
+        folder = ROOT / "assets" / "languages" / a.lang
+        for f in sorted(folder.glob("*.req")):
+            print(f.relative_to(ROOT).as_posix(), load(f).title)
         for f in sorted(SPEC.glob("*.req")):
             print(f.stem, Spec(f.stem).title)
         return 0
@@ -308,14 +340,18 @@ def main(argv=None):
     if a.mode == "pack":
         export(s, a)
     elif a.mode == "ask":
-        print(render(single(s, a.givens)))
+        data = single(s, a.givens)
+        print(render(data) if a.lang == "zh" else report(a.lang, a.mode, data, s))
     elif a.mode == "finite":
         result = exhaustive(s)
         result["scope"] = "仅检查合法单步输入。未验证候选集合、影响关系、统一口径或历史可达性。"
-        print(render(result))
+        print(render(result) if a.lang == "zh" else report(a.lang, a.mode, result, s))
         if "skipped" in result:
             return 2
     elif a.mode == "validate":
+        if a.lang != "zh":
+            print(report(a.lang, a.mode, {}, s))
+            return 0
         print(s.title + "　结构检查通过。未检查业务语义。")
         print("模块　" + "、".join(s.files))
         print("输入和状态　" + ("、".join(s.sources) or "无"))
@@ -335,5 +371,5 @@ if __name__ == "__main__":
             os.environ.setdefault("HYPOTHESIS_STORAGE_DIRECTORY", scratch)
             raise SystemExit(main())
     except (Invalid, OSError, UnicodeError, RecursionError) as exc:
-        print("规格检查中止：" + str(exc), file=sys.stderr)
+        print(localized_error(arguments().lang, str(exc)), file=sys.stderr)
         raise SystemExit(1) from exc
