@@ -81,7 +81,8 @@ def trace(s, source, review=None):
         received=review is not None,
         source=[dict(line=n, text=t, items=by_line[n]) for n, t in lines.items()],
         clauses=[
-            dict(id=k, location=known[k].loc, text=known[k].text, items=v) for k, v in by_id.items()
+            dict(id=k, location=known[k].loc, text=known[k].display, items=v)
+            for k, v in by_id.items()
         ],
         missingLines=[n for n, v in by_line.items() if not v],
         missingIds=[k for k, v in by_id.items() if not v],
@@ -225,7 +226,7 @@ def audit(s, source=None, review=None):
             dict(
                 name=key,
                 location=origin.loc,
-                definition=origin.text,
+                definition=origin.display,
                 checks=watchers.get(key, []),
                 hints=hints,
             )
@@ -233,7 +234,9 @@ def audit(s, source=None, review=None):
     scope = [
         dict(location=r.loc, text=r.text) for r in s.docs if r.kind == "范围" and r.module == s.name
     ]
-    restrictions = [c.row.text for c in s.where] + [c.row.text for c in s.applicability.values()]
+    restrictions = [c.row.display for c in s.where] + [
+        c.row.display for c in s.applicability.values()
+    ]
     limits = []
     scope_checks = []
     error = None

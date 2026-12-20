@@ -258,7 +258,8 @@ class Logic:
                 continue
             need(accepts(s, point), "求解器给出非法输入")
             witness = next(
-                (x for x in assess(s, point).issues if x["code"] == reason and x["ids"] == ids), None
+                (x for x in assess(s, point).issues if x["code"] == reason and x["ids"] == ids),
+                None,
             )
             if witness is None:
                 raise AssertionError(f"反例无法用独立整数计算复现 {s.name} {reason} {ids} {point}")
@@ -295,12 +296,25 @@ def compare(before, after):
 
     oldrows = lines(before)
     newrows = lines(after)
-    changed = sorted(k for k in set(oldrows) | set(newrows) if oldrows.get(k) != newrows.get(k))
+    old_keys, new_keys = before.clause_keys(), after.clause_keys()
+
+    def revised(old, new, k):
+        if k not in old or k not in new:
+            return True
+        if old[k] == new[k]:
+            return False
+        if bool(before.named[k].source) == bool(after.named[k].source):
+            return True
+        return old_keys[k] != new_keys[k]
+
+    changed = sorted(k for k in set(oldrows) | set(newrows) if revised(oldrows, newrows, k))
     fields = {s.rules[k].out for s in (before, after) for k in changed if k in s.rules}
     for s in (before, after):
         fields.update(k for k, c in s.applicability.items() if c.key in changed)
         for k in set(changed).intersection(s.scales):
-            fields.update(r.out for r in s.rules.values() if re.search(r"\b" + k + r" *\(", r.row.text))
+            fields.update(
+                r.out for r in s.rules.values() if re.search(r"\b" + k + r" *\(", r.row.text)
+            )
             fields.update(
                 f for f, c in s.applicability.items() if re.search(r"\b" + k + r" *\(", c.row.text)
             )
@@ -316,7 +330,11 @@ def compare(before, after):
             break
     report = []
     for f in sorted(set(before.outputs) | set(after.outputs)):
-        if f not in before.outputs or f not in after.outputs or before.outputs[f] != after.outputs[f]:
+        if (
+            f not in before.outputs
+            or f not in after.outputs
+            or before.outputs[f] != after.outputs[f]
+        ):
             report.append(dict(field=f, status="结构变更"))
             continue
         left = a.valid[f]
@@ -334,7 +352,11 @@ def compare(before, after):
             path=graph.get(f, []),
             gap=gap,
             undecided=undecided,
-            status="有差异" if x is not None else "仍有未决" if undecided is not None else "同域等价",
+            status="有差异"
+            if x is not None
+            else "仍有未决"
+            if undecided is not None
+            else "同域等价",
         )
         if x is not None:
             prev = assess(before, x)
@@ -366,7 +388,7 @@ def compare(before, after):
         changes=changed,
         results=report,
         queries=a.queries + b.queries,
-        obligations=sorted(k for k in set(ac) | set(bc) if ac.get(k) != bc.get(k)),
+        obligations=sorted(k for k in set(ac) | set(bc) if revised(ac, bc, k)),
         excluded=before.pretty(less) if less is not None else None,
         extra=after.pretty(more) if more is not None else None,
     )

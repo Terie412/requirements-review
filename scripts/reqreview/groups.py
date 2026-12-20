@@ -18,7 +18,9 @@ def aggregate(expr, groups):
         j = expr.find(",", i)
         need(j >= i, "量词缺少范围")
         kind = expr[i:j].strip()
-        need(kind in groups and 1 <= len(groups[kind]) <= 8, "有限量词需要已声明的枚举，最多八名成员")
+        need(
+            kind in groups and 1 <= len(groups[kind]) <= 8, "有限量词需要已声明的枚举，最多八名成员"
+        )
         end = j + 1
         depth = 1
         while end < len(expr) and depth:
@@ -87,7 +89,7 @@ def expand_rows(rows):
                     "终须",
                 ):
                     text = aggregate(text, groups)
-                out.append(type(row)(text, row.module, row.line, kind))
+                out.append(type(row)(text, row.module, row.line, kind, row.source, row.end))
         except (ValueError, IndexError) as exc:
             raise Invalid(row.loc + " " + str(exc)) from exc
     return out

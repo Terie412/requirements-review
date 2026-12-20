@@ -209,7 +209,8 @@ def inspect(s, sample=True, limit=60000, depth=6, budget=80, seed=27, *, crossch
         questions=[{"id": k, "text": s.rules[k].question} for k in uncertain]
         + [{"id": k, "text": v["question"]} for k, v in s.choices.items()],
         references={
-            k: {"line": r.row.loc, "text": r.row.text, "basis": r.refs} for k, r in s.rules.items()
+            k: {"line": r.row.loc, "text": r.row.display, "basis": r.refs}
+            for k, r in s.rules.items()
         },
         inputs=list(s.sources),
         outputs=s.order,
@@ -256,6 +257,18 @@ def summary(x):
             out.append(
                 f"从初始状态实际可达 {d['reachable']} 种，类型可以拼出 {d['potential']} 种。"
             )
+            for key, issue in d.get("local", {}).items():
+                if (
+                    issue["code"] == "例子超出范围"
+                    and key not in x["smt"]["issues"]
+                    and d["complete"]
+                ):
+                    out.append(
+                        "、".join(issue["location"])
+                        + "　"
+                        + issue["ids"][0]
+                        + " 的前态和事件单步合法，但从初态走不到。若要检查防御性处理，请用 assert 或 ask。可达验收另选场景。"
+                    )
             for v in d["failures"].values():
                 out.append(
                     f"{v['code']} {v['id']}　" + " → ".join(event_name(t) for t in v["path"])

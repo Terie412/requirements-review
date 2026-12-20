@@ -20,6 +20,12 @@ class Row:
     module: str
     line: int
     kind: str
+    source: str = ""
+    end: int = 0
+
+    @property
+    def display(self):
+        return self.source or self.text
 
     @property
     def loc(self):
@@ -56,10 +62,26 @@ class Case:
     expect: dict
 
 
+class LocalFiles:
+    """One read snapshot per catalogue. Check each imported path before caching its text."""
+
+    def __init__(self, folder):
+        self.folder = Path(folder).resolve()
+        self.files = {}
+
+    def read(self, key):
+        if key not in self.files:
+            file = self.folder / (key + ".req")
+            need(file.is_file() and file.resolve().parent == self.folder, "缺少本地规格 " + key)
+            self.files[key] = file.read_text(encoding="utf-8-sig")
+        return self.files[key]
+
+
 def read_tree(name, folder=SPEC, sources=None):
     loaded = {}
     rows = []
-    folder = Path(folder).resolve()
+    if sources is None and not isinstance(folder, LocalFiles):
+        folder = LocalFiles(folder)
 
     def visit(n, path):
         need(re.fullmatch(r"[a-z][a-z0-9_]*", n), "模块名只能使用小写字母、数字和下划线")
@@ -70,20 +92,32 @@ def read_tree(name, folder=SPEC, sources=None):
             need(n in sources, "审查包缺少本地模块 " + n)
             raw = sources[n]
         else:
-            file = folder / (n + ".req")
-            need(file.is_file() and file.resolve().parent == folder, "缺少本地规格 " + n)
-            raw = file.read_text(encoding="utf-8-sig")
+            raw = folder.read(n)
         local = []
-        for i, full in enumerate(raw.splitlines(), 1):
-            need(not full.startswith("# 模块 "), f"{n}.req:{i} “# 模块 ”只用于独立审查包的文件边界")
-            line = full.split("#", 1)[0].strip()
-            if not line:
-                continue
-            kind, space, body = line.partition(" ")
-            need(space and body.strip(), f"{n}.req:{i} 语句缺少内容")
-            if kind == "引入":
-                visit(body.strip(), path + [n])
-            local.append(Row(line, n, i, kind))
+        body = raw.splitlines()
+        first = next((t.strip() for t in body if t.strip() and not t.lstrip().startswith("#")), "")
+        if "# 模块 " in raw:
+            for i, full in enumerate(body, 1):
+                need(
+                    not full.startswith("# 模块 "),
+                    f"{n}.req:{i} “# 模块 ”只用于独立审查包的文件边界",
+                )
+        if re.match("[a-zA-Z]", first):
+            from .syntax import statements
+
+            for start, end, text, source in statements(body, n):
+                local.append(Row(text, n, start, text.partition(" ")[0], source, end))
+        else:
+            for i, full in enumerate(body, 1):
+                line = full.split("#", 1)[0].strip()
+                if not line:
+                    continue
+                kind, space, tail = line.partition(" ")
+                need(space and tail.strip(), f"{n}.req:{i} 语句缺少内容")
+                local.append(Row(line, n, i, kind))
+        for row in local:
+            if row.kind == "引入":
+                visit(row.text.split(" ", 1)[1].strip(), path + [n])
         loaded[n] = raw
         rows.extend(local)
 
@@ -236,7 +270,12 @@ class Spec:
                         "换算单位或比例错误",
                     )
                     self.scales[label] = dict(
-                        src=src, dst=dst, mul=int(a), div=int(b), round=rounding, refs=factrefs(refs)
+                        src=src,
+                        dst=dst,
+                        mul=int(a),
+                        div=int(b),
+                        round=rounding,
+                        refs=factrefs(refs),
                     )
                     continue
                 if row.kind == "候选":
@@ -291,6 +330,30 @@ class Spec:
                     declare("后" + key, dom, row)
                     self.outputs["后" + key] = dom
             self.sources = {**self.states, **self.inputs}
+            for row in self.rows:
+                if "next" in row.source and row.kind not in (
+                    "专题",
+                    "范围",
+                    "意图",
+                    "术语",
+                    "出处",
+                    "依据",
+                    "假设",
+                ):
+                    loc = row.loc
+                    from .syntax import uncomment
+
+                    code = " ".join(uncomment(part) for part in row.source.splitlines()).split(
+                        '"', 1
+                    )[0]
+                    for state in re.findall(r"\bnext\s*\(\s*([\w@]+)\s*\)", code):
+                        if "@" in state:
+                            where = re.match(r"each\s+(\w+)", code)
+                            need(where and where[1] in self.enums, "next 中未绑定的成员 " + state)
+                            names = [state.replace("@", v) for v in self.enums[where[1]].labels]
+                        else:
+                            names = [state]
+                        need(all(v in self.states for v in names), "next 需要声明过的状态 " + state)
             self.by_output = {key: [] for key in self.outputs}
             need(
                 not self.states or not self.choices,
@@ -339,7 +402,8 @@ class Spec:
                 if mode == "影响":
                     m = re.fullmatch(r"只改 (\w+) (应能改变|不应改变) (\w+)", body)
                     need(
-                        m and m[1] in self.inputs and m[3] in self.outputs, "影响需要一个输入和一个结论"
+                        m and m[1] in self.inputs and m[3] in self.outputs,
+                        "影响需要一个输入和一个结论",
                     )
                     need(
                         not self.states and not self.choice_name,
@@ -424,13 +488,19 @@ class Spec:
                         if mode in ("始终", "可达")
                         else None,
                     )
-                    (self.where if mode == "限定" else self.checks).append(Check(key, row, refs, term))
+                    (self.where if mode == "限定" else self.checks).append(
+                        Check(key, row, refs, term)
+                    )
                 elif mode == "终须":
                     m = re.fullmatch(r"若 (.+?) 最终 (.+)", body)
                     need(self.states and m, "终须要求声明状态、触发条件和最终条件")
                     self.checks.append(
                         Check(
-                            key, row, refs, expr(m[2], BOOL, self.states), expr(m[1], BOOL, self.states)
+                            key,
+                            row,
+                            refs,
+                            expr(m[2], BOOL, self.states),
+                            expr(m[1], BOOL, self.states),
                         )
                     )
                 else:
@@ -448,7 +518,10 @@ class Spec:
                 if rule.parent:
                     parent = self.rules.get(rule.parent)
                     need(
-                        parent and parent.out == rule.out and not parent.question and not parent.parent,
+                        parent
+                        and parent.out == rule.out
+                        and not parent.question
+                        and not parent.parent,
                         "例外须直接引用同一结论的普通规则",
                     )
                     parent.children.append(rule)
@@ -479,7 +552,8 @@ class Spec:
                     "候选只用在合规约束中",
                 )
             need(
-                not (set(self.scales) & (set(self.domains) | symbols | set(FUN))), "变量名和换算名冲突"
+                not (set(self.scales) & (set(self.domains) | symbols | set(FUN))),
+                "变量名和换算名冲突",
             )
             self.dependencies = {k: set() for k in self.outputs}
             for rule in self.rules.values():
@@ -507,6 +581,21 @@ class Spec:
         except Invalid as err:
             raise Invalid(loc + " " + str(err)) from err
 
+    def clause_keys(self):
+        """Typed contents for comparing different spellings of the same contract."""
+        keys = {k: ("换算", v) for k, v in self.scales.items()}
+        for k, r in self.rules.items():
+            keys[k] = (r.row.kind, r.refs, r.out, r.cond, r.result, r.question, r.parent)
+        for output_name, c in self.applicability.items():
+            keys[c.key] = (c.row.kind, c.refs, output_name, c.expr)
+        for c in self.where + self.checks + self.criteria:
+            keys[c.key] = (c.row.kind, c.refs, c.expr, c.trigger)
+        for c in self.cases:
+            keys[c.key] = (c.row.kind, c.given, c.expect)
+        for e in self.effects:
+            keys[e["id"]] = ("影响", e["refs"], e["origin"], e["mode"], e["target"])
+        return keys
+
     def pretty(self, env):
         return {k: self.domains[k].pretty(v) for k, v in env.items() if k in self.domains}
 
@@ -516,4 +605,6 @@ class Spec:
         return set().union(*(self.inputs_for(x) for x in self.dependencies[name]))
 
     def expand(self):
-        return "\n\n".join(f"# 模块 {k}.req\n" + txt.rstrip() for k, txt in self.files.items()) + "\n"
+        return (
+            "\n\n".join(f"# 模块 {k}.req\n" + txt.rstrip() for k, txt in self.files.items()) + "\n"
+        )

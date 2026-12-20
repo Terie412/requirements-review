@@ -7,16 +7,22 @@
 现行项目允许普通盾挡住物理和法术伤害，还有一种叫“实盾”的特殊护盾，连真实伤害也能挡。新手教学要求学员用盾挡住一次真实伤害。两个团队共同引用 [shield.req](../assets/examples/shield.req)，无需互相复制规则。
 
 ```text
-规则 S1 据 F1 当 伤害类型 != 真实 则 允许吸收 = 是
-规则 S2 据 F2 当 伤害类型 == 真实 则 允许吸收 = 护盾类型 == 实盾
+rule S1 [F1]
+    when 伤害类型 != 真实
+    then 允许吸收 = true
+rule S2 [F2]
+    when 伤害类型 == 真实
+    then 允许吸收 = 护盾类型 == 实盾
 ```
 
 策划先提出“真实伤害一律穿透护盾”。[第一稿](../assets/examples/conflict.req) 加上 S3，没明确废止旧特例。
 
 ```text
-引入 shield
-依据 F3 新需求说，真实伤害一律穿透护盾。
-规则 S3 据 F3 当 伤害类型 == 真实 则 允许吸收 = 否
+import shield
+fact F3 "新需求说，真实伤害一律穿透护盾。"
+rule S3 [F3]
+    when 伤害类型 == 真实
+    then 允许吸收 = false
 ```
 
 运行 `python scripts/review.py check conflict`。两种盾乘三类伤害，六种情况中只有一种冲突。真实伤害遇到普通盾，S2 和 S3 都说不能挡。换成实盾，S2 要求能挡，S3 要求不能挡。
@@ -28,12 +34,14 @@
 [确认过的原话](../assets/examples/proposal.txt) 明确说要废止实盾的旧特例。提案变成 [pierce.req](../assets/examples/pierce.req)。
 
 ```text
-专题 如果取消实盾对真实伤害的例外
-引入 shield
-意图 这个提案只写护盾变化。请用当前规格库查出所有需要复核的地方。
-依据 F3 真实伤害一律穿透护盾。
-撤下 W1 据 F3 S2
-规则 S3 据 F3 当 伤害类型 == 真实 则 允许吸收 = 否
+spec "如果取消实盾对真实伤害的例外"
+import shield
+intent "这个提案只写护盾变化。请用当前规格库查出所有需要复核的地方。"
+fact F3 "真实伤害一律穿透护盾。"
+remove W1 [F3] S2
+rule S3 [F3]
+    when 伤害类型 == 真实
+    then 允许吸收 = false
 ```
 
 独立复核时可以先导出一份只带原话和必要定义的材料。
@@ -86,8 +94,9 @@ python scripts/review.py check full_review
 第一条把受击结算的旧例子与保证拿到候选版重新检查。第二条使用 [组合专题](../assets/examples/full_review.req)，连同 [教学任务](../assets/examples/lesson.req) 一起核对。
 
 ```text
-规则 L3 据 L1 当 总是 则 练习完成 = 伤害类型 == 真实 且 允许吸收
-存在 L4 据 L2 要求 练习完成
+rule L3 [L1]
+    练习完成 = 伤害类型 == 真实 && 允许吸收
+exists L4 [L2] 练习完成
 ```
 
 如果没有 L4，人人都无法完成练习依然符合 L3。L4 把“至少有一种办法能完成”变成了一条可核对的设计承诺。

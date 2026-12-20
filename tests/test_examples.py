@@ -23,9 +23,18 @@ class Documentation(unittest.TestCase):
                 dst = (doc.parent / link.split("#")[0]).resolve()
                 self.assertTrue(dst.is_relative_to(ROOT) and dst.exists(), (doc, link))
             for fragment in re.findall(r"\x60{3}text\n(.*?)\n\x60{3}", text, re.S):
-                if fragment.startswith("专题 "):
-                    records = {f.stem: f.read_text(encoding="utf-8-sig") for f in SPEC.glob("*.req")}
-                    self.assertIn(fragment.strip(), [text.strip() for text in records.values()])
+                if fragment.startswith(("专题 ", "spec ")):
+                    records = {
+                        f.stem: f.read_text(encoding="utf-8-sig") for f in SPEC.glob("*.req")
+                    }
+                    if fragment.startswith("专题 "):
+                        from reqreview.upgrade import convert
+
+                        self.assertEqual(doc.name, "dsl-legacy.md")
+                        sample = convert(fragment, "article")
+                    else:
+                        sample = fragment
+                    self.assertIn(sample.strip(), [text.strip() for text in records.values()])
                     snap = Spec("article", sources={**records, "article": fragment})
                     self.assertTrue(snap.outputs or snap.criteria)
 

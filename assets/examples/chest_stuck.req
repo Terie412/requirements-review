@@ -1,5 +1,6 @@
-专题 关掉所有奖励也会满足不能重复领
-引入 chest
-依据 P6 维护期间不再发放。
-撤下 W 据 P6 R1
-规则 R5 据 P6 当 总是 则 本次发放 = 否
+spec "关掉所有奖励也会满足不能重复领"
+import chest
+fact P6 "维护期间不再发放。"
+remove W [P6] R1
+rule R5 [P6]
+    本次发放 = false

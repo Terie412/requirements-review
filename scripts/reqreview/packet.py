@@ -7,7 +7,7 @@ import json
 import re
 from pathlib import Path
 
-from .spec import ROOT, SPEC, Spec
+from .spec import ROOT, SPEC, LocalFiles, Spec
 from .terms import need
 
 MODULE = re.compile(r"(?m)^# 模块 ([a-z][a-z0-9_]*)\.req\n")
@@ -29,7 +29,8 @@ def catalogue(index):
     """Use only explicitly listed roots. Each root resolves its own local, transitive imports."""
     path = Path(index).resolve()
     need(path.is_file(), f"缺少入口清单 {index}")
-    return {k: Spec(k, path.parent) for k in roots(path)}
+    folder = LocalFiles(path.parent)
+    return {k: Spec(k, folder) for k in roots(path)}
 
 
 def topics(file):

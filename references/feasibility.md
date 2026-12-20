@@ -103,7 +103,7 @@ source = "假定没有额外传输延迟，客户端在固定步采样。"
 python scripts/review.py feasible assets/feasibility/charge.req --profile assets/feasibility/charge.toml --json
 ```
 
-`[strategy]` 的 `controls` 是系统能选择的输入，其余输入由环境先选。执行者必须看见当前完整状态和本轮请求。动作合法与否写入 `safe` 指向的判断结论，不能用 `限定` 隐藏系统选错的动作。无效动作也要写清后继，外部请求的限制用 `限定` 表示。
+`[strategy]` 的 `controls` 是系统能选择的输入，其余输入由环境先选。执行者必须看见当前完整状态和本轮请求。动作合法与否写入 `safe` 指向的判断结论，不能用 `constraint` 隐藏系统选错的动作。无效动作也要写清后继，外部请求的限制用 `constraint` 表示。
 
 检查器从可达图中逐轮剔除存在一种外部请求使任何合规应对都会失败的状态，直到初态被剔除或剩余集合稳定。示例在第五步失败，请求、请求、休息、请求、请求。即使休息时补满本轮能补的一点也不够。报告里的 `branch` 举一条过程，`losing` 给出针对各个应对的失败依据。成功时 `policy` 给出可持续的选择。
 

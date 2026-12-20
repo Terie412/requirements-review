@@ -8,6 +8,14 @@
 
 ## 怎么读
 
+新文件使用英文关键字，旧文件保留中文。二者按相同语义核对。新语法顶层不缩进，缩进行接续上一条，双引号内是说明。不要把注释或说明中的关键字当成规则。
+
+- `spec scope intent term source` 对应专题、范围、意图、术语和出处。`fact assume` 是依据和假设，`[F1, H1]` 引用编号。`import remove` 引入和撤下。
+- `input output state init unit enum` 依次为输入、结论、状态、初始值、单位和枚举。`bool int true false na` 表示判断、整数、是、否和不适用。`next(X)` 与“后X”同义。
+- `constraint` 限定，`applies` 适用，`rule` 规则，`when … then …` 条件与结论，无条件可省略。`exception … overrides` 例外，`pending` 待定，`option` 待选，`candidate` 候选，`require` 合规，`any` 允许多解，`unique` 必须唯一。
+- `! && || =>` 依次为取反、且、或、蕴含。取反优先于比较，蕴含优先级最低，右结合。`min max abs if implies` 为最小、最大、绝对值、如果、蕴含。`convert` 换算，`floor ceil nearest` 向下、向上、就近。`tier` 分档。`each` 逐个，`any all count` 任一、每个、计数。
+- `case … given … expect …` 验收例，`assert exists effect` 保证、存在、影响，`changes preserves` 应能改变、不应改变。`always reachable eventually` 始终、可达、终须。
+
 - 每个“# 模块 名称.req”标出文件边界。最后一个模块是本题。“引入”合并被引用的条款，同一份只计一次。“撤下”只在本次组合中取消点名的规则，原来的验收例、保证和目标仍然保留。
 - 专题、范围、意图、出处、术语和注释是设计背景。依据给出主张，假设需要确认。“据”指向这些主张，引用了一个编号并不说明已经忠实落实它。
 - 枚举列出本题所有选项。判断只有是、否。数值是带单位的有界整数，两端均包含。限定只筛选合法输入和当前状态。先查这些前提能否一起满足。

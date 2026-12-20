@@ -2,7 +2,7 @@
 
 策划说“真实伤害以后穿透所有护盾”。战斗组知道要调整特殊护盾，可谁会提醒他们，新手教学最后一步恰好要求玩家用盾挡住真实伤害？
 
-这个 Codex Skill 把自然语言需求整理成能检查的中文 `.req` 规格。它帮团队在写代码前发现冲突、遗漏和意外变化，给出能复现问题的输入、操作过程和需要人决定的取舍。检查器只读规格和显式提供的能力资料、样本，与游戏引擎、战斗框架和业务代码无关。
+这个 Codex Skill 把自然语言需求整理成能检查的 `.req` 规格。DSL 0.3 使用英文关键字和常用运算符，业务名称与说明沿用策划的原话。它帮团队在写代码前发现冲突、遗漏和意外变化，给出能复现问题的输入、操作过程和需要人决定的取舍。检查器只读规格和显式提供的能力资料、样本，与游戏引擎、战斗框架和业务代码无关。
 
 **[Skill 入口](SKILL.md) · [完整评审案例](references/walkthrough.md) · [DSL 语法](references/dsl.md) · [分析方法](references/methods.md) · [技术可行性](references/feasibility.md) · [多终端](references/targets.md) · [命令手册](references/cli.md)**
 
@@ -21,16 +21,23 @@
 以 [welcome.req](assets/examples/welcome.req) 为例，设计者想让没有领到奖励的人还能重试。
 
 ```text
-专题 发放失败后还能重试吗
-范围 一名有资格的用户，当天尚未成功领取。
-意图 不让一次失败用掉当天的机会。
-依据 F1 本次发放成功后才算领过，发放失败可重试。
-输入 发放成功 : 判断
-结论 允许重试 : 判断
-规则 R1 据 F1 当 总是 则 允许重试 = 非 发放成功
-例子 E1 给 发放成功=否 应 允许重试=是
-例子 E2 给 发放成功=是 应 允许重试=否
+spec "发放失败后还能重试吗"
+scope "一名有资格的用户，当天尚未成功领取。"
+intent "不让一次失败用掉当天的机会。"
+fact F1 "本次发放成功后才算领过，发放失败可重试。"
+input 发放成功 : bool
+output 允许重试 : bool
+rule R1 [F1]
+    允许重试 = !发放成功
+case E1
+    given 发放成功=false
+    expect 允许重试=true
+case E2
+    given 发放成功=true
+    expect 允许重试=false
 ```
+
+同一工程可以引用旧版中文规格。要转换旧项目，运行 `python scripts/review.py migrate specs/current.list --out converted`。工具会先核对每个入口的类型、规则、依据和验收要求，再把迁移结果写入新目录。原始文件保持不变。见[迁移说明](references/cli.md)。
 
 ## 如何使用
 

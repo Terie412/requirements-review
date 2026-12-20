@@ -38,6 +38,10 @@ SWAP = {
     "或": "且",
     "是": "否",
     "否": "是",
+    "&&": "||",
+    "||": "&&",
+    "true": "false",
+    "false": "true",
 }
 # Scan only the expression suffix of an already parsed source line. Never
 # substitute numbers from an identifier, comment, example, guarantee or premise.
@@ -78,8 +82,13 @@ class Edit:
         )
 
 
-def replacements(text, step):
-    for token in TOKEN.finditer(text):
+SYMBOLS = re.compile(r"=>|->|[<>]=?|[!=]=|&&|\|\||(?<![\w@$])(?:[0-9]+|true|false)(?![\w@$])")
+
+
+def replacements(text, step, syntax=TOKEN):
+    for token in syntax.finditer(text):
+        if token[0] in ("=>", "->"):
+            continue
         op = token[0]
         if op in SWAP:
             kind = "boundary" if op[0] in "<>" else "logic"
@@ -107,6 +116,35 @@ def decisions(s, module, kind, step, rules):
             continue
         ids = tuple(sorted(active[row.loc]))
         if rules and not any(k in rules or module + "." + k in rules for k in ids):
+            continue
+        if row.source:
+            # Scan only the physical code after [references], never the template prefix.
+            started = False
+            for physical in range(row.line, row.end + 1):
+                line = lines[physical - 1]
+                code = line.partition("#")[0]
+                offset = 0
+                if not started:
+                    if "]" not in code:
+                        continue
+                    offset = code.index("]") + 1
+                    started = True
+                for flavor, token, change in replacements(code[offset:], step, SYMBOLS):
+                    if kind != "all" and kind != flavor:
+                        continue
+                    left, right = offset + token.start(), offset + token.end()
+                    trial = line[:left] + change + line[right:]
+                    yield Edit(
+                        module,
+                        ids,
+                        physical,
+                        left + 1,
+                        line.strip(),
+                        trial.strip(),
+                        flavor,
+                        token[0],
+                        change,
+                    )
             continue
         logical = row.text.split(" ", 2)[-1] if row.kind == "逐个" else row.text
         marker = {

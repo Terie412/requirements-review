@@ -5,6 +5,7 @@ from __future__ import annotations
 import ast
 import re
 from dataclasses import dataclass
+from functools import lru_cache
 
 BOOL = "判断"
 LITERAL = "(整数字面量)"
@@ -210,6 +211,12 @@ def ident(name):
     return name
 
 
+@lru_cache(maxsize=2048)
+def expression_tree(cooked):
+    # Only cache syntax. Type checking and substitution always use the current module.
+    return ast.parse(cooked, mode="eval").body
+
+
 def parse_expr(raw, domains, enums, expected=None, scales=None):
     need(0 < len(raw) <= 650, "表达式为空或过长")
     literals = {lab: (kind, i) for kind, dom in enums.items() for i, lab in enumerate(dom.labels)}
@@ -269,7 +276,8 @@ def parse_expr(raw, domains, enums, expected=None, scales=None):
                 kind = a.kind
             elif op == "mul":
                 need(
-                    LITERAL in (a.kind, b.kind) or SCALAR in (a.kind, b.kind), "相乘时至少一边需无量纲"
+                    LITERAL in (a.kind, b.kind) or SCALAR in (a.kind, b.kind),
+                    "相乘时至少一边需无量纲",
                 )
                 if a.kind == LITERAL:
                     kind = b.kind
@@ -324,7 +332,7 @@ def parse_expr(raw, domains, enums, expected=None, scales=None):
         "表达式含有未定义的符号",
     )
     try:
-        expr = walk(ast.parse(cooked, mode="eval").body)
+        expr = walk(expression_tree(cooked))
     except (SyntaxError, RecursionError, ValueError) as exc:
         raise Invalid(f"无法解析 {raw} ({exc})") from exc
     if expected:

@@ -129,14 +129,18 @@ def regress(before: Spec, after: Spec):
     lost = a.query(z.Not(b.legal), True)
     added = b.query(z.Not(a.legal), True)
     rows = []
+    before_keys, after_keys = before.clause_keys(), after.clause_keys()
     for c in items:
         old = v1[c.key]
         new = v2[c.key]
-        change = (
-            "删除"
-            if c.key not in current
-            else ("改写" if current[c.key].row.text != c.row.text else "保留")
-        )
+        if c.key not in current:
+            change = "删除"
+        else:
+            now = current[c.key].row
+            same = now.text == c.row.text or (
+                bool(now.source) != bool(c.row.source) and before_keys[c.key] == after_keys[c.key]
+            )
+            change = "保留" if same else "改写"
         if new["status"] == "违反":
             outcome = (
                 "原有违反"
@@ -154,7 +158,7 @@ def regress(before: Spec, after: Spec):
                 id=c.key,
                 kind=c.row.kind,
                 source=c.row.loc,
-                original=c.row.text,
+                original=c.row.display,
                 change=change,
                 before=old,
                 after=new,

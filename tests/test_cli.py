@@ -39,7 +39,9 @@ class Tools(unittest.TestCase):
         self.assertEqual(valid["finite"]["legal"], 2)
         for name, status in [("conflict", "有反例"), ("ambiguous", "有待确认项")]:
             with self.subTest(name=name):
-                x = json.loads(command("check", name, "--fast", "--json", "--strict", code=2).stdout)
+                x = json.loads(
+                    command("check", name, "--fast", "--json", "--strict", code=2).stdout
+                )
                 self.assertEqual(x["status"], status)
                 self.assertNotIn("propertyTests", x)
         x = json.loads(command("regress", "fees", "fees_v2", "--strict", "--json", code=2).stdout)
@@ -71,13 +73,15 @@ class Tools(unittest.TestCase):
             command("impact", "proposal.req", cwd=top, code=1)
             (top / "current.list").write_text("shield\n", encoding="utf8")
             x = json.loads(command("impact", "proposal.req", "--json", "--strict", cwd=top).stdout)
-            self.assertEqual(x["linked"][0]["title"], src.splitlines()[0][3:])
+            self.assertEqual(x["linked"][0]["title"], Spec("welcome").title)
             self.assertFalse(x["noDeclaredLink"])
             self.assertEqual(
                 {p.name for p in top.iterdir()}, {"shield.req", "proposal.req", "current.list"}
             )
             (top / "extra.req").write_text(src, encoding="utf8")
-            x = json.loads(command("impact", "extra.req", "--strict", "--json", code=2, cwd=top).stdout)
+            x = json.loads(
+                command("impact", "extra.req", "--strict", "--json", code=2, cwd=top).stdout
+            )
             self.assertFalse(x["linked"])
             self.assertEqual(x["noDeclaredLink"], ["shield"])
 
@@ -99,7 +103,15 @@ class Tools(unittest.TestCase):
             root = Path(f)
             reader = root / "scripts" / "reqreview"
             reader.mkdir(parents=True)
-            for file in ["__init__.py", "terms.py", "spec.py", "groups.py", "finite.py", "packet.py"]:
+            for file in [
+                "__init__.py",
+                "terms.py",
+                "spec.py",
+                "groups.py",
+                "finite.py",
+                "packet.py",
+                "syntax.py",
+            ]:
                 shutil.copyfile(CLI.parent / "reqreview" / file, reader / file)
             exe = reader.parent / "review.py"
             shutil.copyfile(CLI, exe)
@@ -108,7 +120,9 @@ class Tools(unittest.TestCase):
             self.assertFalse(list(root.rglob("*.req")))
             x = json.loads(command("finite", packet, cwd=root, exe=exe).stdout)
             self.assertEqual(x["issues"]["冲突/S2/S3"]["count"], 1)
-            self.assertIn("完整分析需要", command("check", packet, cwd=root, exe=exe, code=1).stderr)
+            self.assertIn(
+                "完整分析需要", command("check", packet, cwd=root, exe=exe, code=1).stderr
+            )
 
     def test_all_examples_round_trip_and_analysis(self):
         with tempfile.TemporaryDirectory() as f:

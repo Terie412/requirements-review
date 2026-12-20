@@ -1,4 +1,8 @@
-专题 分别核对每种口径的含义
-引入 range_base
-例子 E3 给 距离口径=含八百, 距离=800 应 受益=是
-例子 E4 给 距离口径=不含八百, 距离=800 应 受益=否
+spec "分别核对每种口径的含义"
+import range_base
+case E3
+    given 距离口径=含八百, 距离=800
+    expect 受益=true
+case E4
+    given 距离口径=不含八百, 距离=800
+    expect 受益=false
